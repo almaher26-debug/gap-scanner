@@ -92,6 +92,18 @@
     - لكل سهم: جدار الكول، جدار البوت، نقطة الانقلاب، صافي القاما، أكثر سترايك عقود مفتوحة، أكثر سترايك فوليوم
     - ENABLE_GEX_DAILY = False يطفيه | python short_bot.py --gexnow [--send] [NVDA ...] تجربة حقيقية
 
+(17) صفقات الأوبشن الكبيرة - قائمة FLOW_SYMBOLS - بث ألباكا اللحظي (OPRA)
+    - كل صفقة أوبشن بريميومها 500 ألف$ وفوق (FLOW_MIN_PREMIUM) على الأسهم المختارة
+    - تنفيذات نفس العقد خلال ثانية = صفقة وحدة: بلوك / سبليت / سويب (أكثر من بورصة)
+    - بالتنبيه: العقد، العدد والسعر، البريميوم، بيد/أسك، سعر السهم، داخل/خارج المال، العقود المفتوحة
+    - وقت السوق بس (9:25 - 4:15 نيويورك) | ENABLE_FLOW = False يطفيه | --flowtest تجربة بدون نت
+
+(18) CISD مع سحب سيولة وفير فاليو قاب - فريم 15 دقيقة - قائمة المراقبة (WATCH_SYMBOLS)
+    - 🟢 شمعتين حمراء أو أكثر، سحب تحت قاع الشموع اللي قبلها، صعود فيه FVG، وإغلاق فوق افتتاح أول حمراء
+    - 🔴 نفس الشي بالعكس | وقت السوق الرسمي بس | التنبيه بعد إغلاق الشمعة بأقل من دقيقة (ألباكا SIP)
+    - يكتب لو السحب عند دعم/مقاومة اليوم السابق أو الأسبوع السابق أو دعم/مقاومة يومي
+    - ENABLE_CISD = False يطفيه | --cisdtest تجربة بدون نت | --cisdnow [--send] [AMZN ...] على بيانات اليوم
+
 التشغيل:
   pip install yfinance pandas requests lxml matplotlib
   python short_bot.py               # يشتغل باستمرار
@@ -151,32 +163,8 @@ GAP_OVERNIGHT = bool(TIINGO_TOKEN)   # يتفعل لحاله لو حطيت ال�
 TEST_ON_START = True             # True = يرسل رسالة اختبار كل ما البوت يشتغل | False = بدون
 ONE_LIST = False  # True = كل الأقسام على القائمة هذي | False = كل قسم يرجع لأسهمه القديمة
 WATCH_SYMBOLS = [
-    "NVDA", "CRM", "AVGO", "META", "TSLA", "SPCX", "AMD", "LITE", "FICO", "AAPL",
-    "RKLB", "UNH", "MU", "LLY", "ADBE", "QCOM", "SHOP", "GOOGL", "MSFT", "MSTR",
-    "AMZN", "DDOG", "ACN", "GEV", "LRCX", "PLTR", "OKTA", "ORCL", "INTC", "AAOI",
-    "CRDO", "SNDK", "STX", "CRCL", "WDC", "SKHY", "NBIS", "CRWV", "CRWD", "MRVL",
-    "ARM", "AMAT", "PANW", "SNOW", "NOW", "DELL", "FSLR", "ENPH", "VRT", "RIVN",
-    "KLAC", "MCHP", "FTNT", "ADSK", "MDB", "CSCO", "CLS", "BE", "MOD", "TEM",
-    "CELH", "CHWY", "CROX", "GRMN", "CTSH", "BBIO", "DOCS", "ADMA", "CTAS", "MSM",
-    "SMH", "ABBV", "HAS", "KO", "LULU", "APH", "SNPS", "IBM", "ORLY", "HD",
-    # إعلانات أرباح أسبوع 2 نوفمبر 2026 (الموجودة فوق ما تكررت)
-    "AEHR", "APP", "DIBS", "TXG", "SMCI", "MRNA", "AMC", "NVTS", "KTOS", "CHKP",
-    "COHR", "UBER", "NET", "VSH", "BMRN", "FSLY", "ANET", "CAVA", "EL", "CIFR",
-    "PFE", "OKLO", "ETN", "ABNB", "NVO", "TEAM", "BKNG", "RIOT", "IREN", "U",
-    "MP", "GFS", "FN", "MPC", "BXSL", "ALAB", "RUN", "BROS", "FISV",
-    # باقي أسهم صورة الأرباح (أعمدة الأيام الخمسة)
-    "NSSC", "ETR", "MAR", "PEG", "TSEM", "KRYS", "LIFE", "ON", "ROKU", "O",
-    "CALX", "DT", "DOCN", "ET", "APO", "BNTX", "HL", "AMGN", "OUST", "CAR",
-    "MCD", "CVS", "CAI", "CAH", "IOVA", "EOSE", "CORZ", "CI", "TAP", "UUUU",
-    "CHTR", "WULF", "ELAN", "HUM", "DTI", "BLMN", "PAA", "UAA",
-    # أُضيفت 6 نوفمبر 2026
-    "TSM", "BABA",
-    # أُضيفت 7 نوفمبر 2026
-    "AKAM", "BA",
-    # صناديق
-    "QQQ", "SPY",
-    # مؤشرات (من ياهو): سباكس S&P 500 + ناسداك 100
-    "^GSPC", "^NDX",
+    # 1 ديسمبر 2026: القائمة الجديدة (الإنفيرجن + سحب السيولة + CISD + خوارزميات الكبيرة والآيس بيرغ)
+    "META", "AMD", "AMZN", "GOOGL", "MSFT", "TSLA", "NVDA", "MU", "WDC",
 ]
 # المؤشرات ما لها صفقات ولا بيانات في ألباكا، فتنشال من أقسام ألباكا (الخوارزميات، الزخم، الجلسة الليلية)
 INDEX_SYMBOLS = {"^GSPC", "^NDX"}
@@ -354,6 +342,37 @@ GEX_SYMBOLS = [s.strip().upper() for s in os.environ.get("GEX_SYMBOLS", "").spli
 ]
 GEX_DAILY_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gex_daily.txt")
 SWEEP_CHART_BARS = 30            # كم شمعة 4 ساعات تطلع بالصورة
+
+# ---- (17) صفقات الأوبشن الكبيرة - بث ألباكا اللحظي ----
+#   يحتاج فيد OPRA (موجود في باقة Algo Trader Plus) | ألباكا يسمح ببث أوبشن واحد بس لكل حساب
+#   "صاعدة/هابطة" تقدير من مكان التنفيذ (بيد/أسك)، ما يعرف إذا الصفقة فتح ولا قفل مركز
+ENABLE_FLOW = True               # True = شغال | False = مطفي
+# الأسهم: نفس قائمة المراقبة، أو متغير FLOW_SYMBOLS في Railway (بينها فاصلة)
+FLOW_SYMBOLS = ([s.strip().upper() for s in os.environ.get("FLOW_SYMBOLS", "").split(",") if s.strip()]
+                or stocks_only(WATCH_SYMBOLS))
+FLOW_MIN_PREMIUM = float(os.environ.get("FLOW_MIN_PREMIUM", "500000"))   # أقل بريميوم للتنبيه ($)
+FLOW_FEED = os.environ.get("FLOW_FEED", "opra").lower()   # opra = لحظي كامل | indicative = مجاني ومو كامل
+FLOW_MAX_DTE = 60                # العقود اللي تنتهي خلال كذا يوم
+FLOW_STRIKE_RANGE_PCT = 20       # السترايكات داخل ±كذا % من السعر
+FLOW_AGG_SEC = 1.0               # تنفيذات نفس العقد خلال هالمدة = صفقة وحدة
+FLOW_SESSION_NY = ((9, 25), (16, 15))   # البث يفتح بهالوقت بس (نيويورك)
+FLOW_SUB_CHUNK = 1000            # كم عقد بكل رسالة اشتراك
+
+# ---- (18) CISD + سحب سيولة + فير فاليو قاب - فريم 15 دقيقة - قائمة المراقبة ----
+#   🟢 صعودي: شمعتين حمراء أو أكثر ورا بعض، بعدها سحب سيولة تحت قاع الشموع اللي قبلها،
+#      وعلى طول صعود فيه فير فاليو قاب صاعد، وشمعة تقفل فوق افتتاح أول شمعة حمراء (CISD) = تنبيه
+#   🔴 هبوطي: نفس الشي بالعكس (شموع خضراء، سحب فوق القمة، فير قاب هابط، إغلاق تحت افتتاح أول خضراء)
+#   وقت السوق الرسمي بس (9:30 - 4 نيويورك)، والنموذج كامل من نفس اليوم
+#   التنبيه يجي دايم، ولو السحب صار عند دعم/مقاومة اليوم السابق أو الأسبوع السابق أو دعم/مقاومة يومي ينكتب
+ENABLE_CISD = True               # True = شغال | False = مطفي
+CISD_SYMBOLS = [s.strip().upper() for s in os.environ.get("CISD_SYMBOLS", "").split(",") if s.strip()]  # فاضي = قائمة المراقبة
+CISD_MIN_RUN = 2                 # أقل عدد شموع حمراء (أو خضراء للهبوطي) ورا بعض
+CISD_SWEEP_LOOKBACK = 8          # السحب لازم ينزل تحت قاع آخر كذا شمعة قبل الشموع الحمراء
+CISD_MAX_AFTER = 8               # التأكيد (الإغلاق فوق الافتتاح) خلال كذا شمعة من قاع السحب (8 = ساعتين)
+CISD_NEAR_PCT = 0.30             # "عند المستوى" = قاع/قمة السحب داخل ±كذا % من المستوى، أو الذيل كسره
+CISD_SCAN_AFTER_SEC = (45, 180, 360)   # يفحص بعد إغلاق كل شمعة 15 دقيقة بكذا ثانية
+CISD_MAX_ALERT_DELAY_MIN = 20    # ما ينبه على شمعة قفلت من أكثر من كذا دقيقة
+CISD_SENT_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "cisd_sent.txt")
 
 # ---- حساب الدلتا وسعر العقد (يستخدمه سحب الجمعة/الاثنين) ----
 PDR_OPT_RATE = 0.04              # الفائدة لحساب الدلتا لو المصدر ما أعطاها
@@ -4213,6 +4232,626 @@ def ifvg24_self_test():
     print("TEST OK")
 
 
+# ================== (17) صفقات الأوبشن الكبيرة - بث ألباكا اللحظي ==================
+_FLOW_OCC = re.compile(r"^([A-Z.]+)(\d{6})([CP])(\d{8})$")
+_FLOW_OI = {}        # رمز العقد -> العقود المفتوحة (أمس) أو None
+_FLOW_BUF = {}       # رمز العقد -> [وقت الوصول، [(وقت، سعر، عدد، بورصة)]]
+_FLOW_SPOTS = {}
+_FLOW_TRADING_URLS = [u for u in (os.environ.get("ALPACA_TRADING_URL"), "https://api.alpaca.markets",
+                                  "https://paper-api.alpaca.markets") if u]
+
+
+def _flow_parse(sym):
+    """AAPL261127C00335000 -> (AAPL, 2026-11-27, كول؟, 335.0)"""
+    m = _FLOW_OCC.match(sym or "")
+    if not m:
+        return None
+    root, d, cp, k = m.groups()
+    return root, datetime.strptime(d, "%y%m%d").date(), cp == "C", int(k) / 1000
+
+
+def _flow_session(now=None):
+    now = now or pd.Timestamp.now(tz=NY)
+    return now.weekday() < 5 and FLOW_SESSION_NY[0] <= (now.hour, now.minute) < FLOW_SESSION_NY[1]
+
+
+def _flow_spots(symbols):
+    out = {}
+    try:
+        _alpaca_wait()
+        js = _alpaca_data_get("/v2/stocks/snapshots", {"symbols": ",".join(symbols), "feed": ALGO_FEED})
+        for s, sn in (js or {}).items():
+            sn = sn or {}
+            p = (sn.get("latestTrade") or {}).get("p") or (sn.get("dailyBar") or {}).get("c")
+            if p:
+                out[s] = float(p)
+    except Exception as e:
+        log(f"صفقات الأوبشن: ما قدرت أجيب أسعار الأسهم: {e}")
+    return out
+
+
+def _flow_spot(root):
+    try:
+        _alpaca_wait()
+        return float(_alpaca_data_get(f"/v2/stocks/{root}/trades/latest", {"feed": ALGO_FEED})["trade"]["p"])
+    except Exception:
+        return _FLOW_SPOTS.get(root)
+
+
+def _flow_quote(sym):
+    """(بيد، أسك) آخر سعر للعقد أو (None, None)."""
+    try:
+        _alpaca_wait()
+        q = (_alpaca_data_get("/v1beta1/options/quotes/latest",
+                              {"symbols": sym, "feed": FLOW_FEED}).get("quotes") or {}).get(sym) or {}
+        return q.get("bp"), q.get("ap")
+    except Exception as e:
+        log(f"صفقات الأوبشن: ما قدرت أجيب سعر {sym}: {e}")
+        return None, None
+
+
+def _flow_contracts(sym, spot):
+    """{رمز العقد: العقود المفتوحة} ضمن الانتهاء والسترايكات. من Trading API (فيه العقود المفتوحة)،
+    ولو المفاتيح ما تشتغل عليه يرجع لسناب شوت البيانات (بدون العقود المفتوحة)."""
+    today = pd.Timestamp.now(tz=NY).date()
+    d2 = today + timedelta(days=FLOW_MAX_DTE)
+    lo, hi = spot * (1 - FLOW_STRIKE_RANGE_PCT / 100), spot * (1 + FLOW_STRIKE_RANGE_PCT / 100)
+    hdr = {"APCA-API-KEY-ID": ALPACA_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET}
+    base = {"underlying_symbols": sym, "status": "active", "limit": 10000,
+            "expiration_date_gte": today.isoformat(), "expiration_date_lte": d2.isoformat(),
+            "strike_price_gte": f"{lo:.2f}", "strike_price_lte": f"{hi:.2f}"}
+    for url in _FLOW_TRADING_URLS:
+        out, p = {}, dict(base)
+        try:
+            for _ in range(20):
+                r = requests.get(f"{url}/v2/options/contracts", headers=hdr, params=p, timeout=30)
+                if r.status_code in (401, 403):
+                    break                                  # المفاتيح لحساب ثاني (حقيقي/تجريبي)
+                r.raise_for_status()
+                js = r.json()
+                for c in js.get("option_contracts") or []:
+                    try:
+                        out[c["symbol"]] = int(float(c.get("open_interest") or 0))
+                    except (TypeError, ValueError):
+                        out[c["symbol"]] = None
+                tok = js.get("next_page_token")
+                if not tok:
+                    break
+                p["page_token"] = tok
+            if out:
+                return out
+        except Exception as e:
+            log(f"صفقات الأوبشن: {sym}: العقود من {url}: {e}")
+    out, tok = {}, None
+    try:
+        for _ in range(30):
+            p = {"feed": "indicative", "limit": 1000, "expiration_date_gte": today.isoformat(),
+                 "expiration_date_lte": d2.isoformat(), "strike_price_gte": f"{lo:.2f}",
+                 "strike_price_lte": f"{hi:.2f}"}
+            if tok:
+                p["page_token"] = tok
+            _alpaca_wait()
+            js = _alpaca_data_get(f"/v1beta1/options/snapshots/{sym}", p)
+            out.update({s: None for s in (js.get("snapshots") or {})})
+            tok = js.get("next_page_token")
+            if not tok:
+                break
+    except Exception as e:
+        log(f"صفقات الأوبشن: {sym}: سناب شوت: {e}")
+    return out
+
+
+def _flow_side(price, bid, ask):
+    """A = عند الأسك (شاري مستعجل)، B = عند البيد (بايع مستعجل)."""
+    if not bid or not ask or ask < bid:
+        return "?", "ما فيه سعر بيد/أسك"
+    if price >= ask:
+        return "A", "عند الأسك أو فوقه"
+    if price <= bid:
+        return "B", "عند البيد أو تحته"
+    mid = (bid + ask) / 2
+    if price > mid:
+        return "AA", "أقرب للأسك"
+    if price < mid:
+        return "BB", "أقرب للبيد"
+    return "M", "بالنص"
+
+
+def _flow_sentiment(is_call, side):
+    buy, sell = side in ("A", "AA"), side in ("B", "BB")
+    if not (buy or sell):
+        return "⚪ محايدة"
+    return "🟢 صاعدة" if (is_call and buy) or (not is_call and sell) else "🔴 هابطة"
+
+
+def _flow_message(sym, prints, spot, bid, ask, oi):
+    """prints = [(وقت، سعر، عدد، بورصة)]"""
+    root, exp, is_call, k = _flow_parse(sym)
+    size = sum(p[2] for p in prints)
+    prem = sum(p[1] * p[2] * 100 for p in prints)
+    avg = prem / (size * 100)
+    exch = sorted({str(p[3]) for p in prints})
+    kind = "SWEEP 🧹" if len(exch) > 1 else ("SPLIT" if len(prints) > 1 else "BLOCK")
+    side, side_txt = _flow_side(avg, bid, ask)
+    t = pd.Timestamp(prints[0][0])
+    t = t.tz_localize("UTC") if t.tzinfo is None else t
+    dte = (exp - t.tz_convert(NY).date()).days
+    L = [f"🐋 صفقة أوبشن كبيرة — ${root}",
+         f"{'كول' if is_call else 'بوت'} {k:g} | انتهاء {exp} ({dte} يوم)",
+         f"{size:,} عقد @ {avg:.2f} ({side} — {side_txt})",
+         f"💰 البريميوم: {_fmt_usd(prem)}"]
+    if bid and ask:
+        L.append(f"بيد/أسك: {bid:.2f} / {ask:.2f}")
+    if spot:
+        diff = (spot - k) if is_call else (k - spot)
+        L.append(f"السهم: {spot:.2f} — {'داخل المال' if diff > 0 else 'خارج المال'} بـ {abs(diff):.2f}"
+                 f" ({abs(diff) / spot * 100:.1f}%)")
+    L.append(f"النوع: {kind} ({len(prints)} تنفيذ، بورصات: {' '.join(exch)})")
+    if oi is not None:
+        L.append(f"العقود المفتوحة (أمس): {oi:,}")
+        if size > oi:
+            L.append("🆕 الحجم أكبر من المفتوح = غالباً فتح مركز جديد")
+    L.append(f"القراءة: {_flow_sentiment(is_call, side)} (تقدير — ممكن يكون قفل مركز أو تحوّط)")
+    L.append(f"🕒 {t.tz_convert(NY):%I:%M:%S %p} نيويورك | {t.tz_convert(LOCAL_TZ):%I:%M %p} توقيتك")
+    return "\n".join(L)
+
+
+def _flow_add(sym, t, price, size, exch):
+    b = _FLOW_BUF.get(sym)
+    if b is None:
+        _FLOW_BUF[sym] = [time.monotonic(), [(t, price, size, exch)]]
+    else:
+        b[1].append((t, price, size, exch))
+
+
+def _flow_flush(force=False, quote_fn=None, spot_fn=None):
+    """يرسل الصفقات اللي خلصت نافذة التجميع وبريميومها فوق الحد. يرجع كم تنبيه."""
+    quote_fn, spot_fn = quote_fn or _flow_quote, spot_fn or _flow_spot
+    now, sent = time.monotonic(), 0
+    for sym in [s for s, b in _FLOW_BUF.items() if force or now - b[0] >= FLOW_AGG_SEC]:
+        _, prints = _FLOW_BUF.pop(sym)
+        if sum(p[1] * p[2] * 100 for p in prints) < FLOW_MIN_PREMIUM:
+            continue
+        parsed = _flow_parse(sym)
+        if not parsed:
+            continue
+        try:
+            bid, ask = quote_fn(sym)
+            send_telegram(_flow_message(sym, prints, spot_fn(parsed[0]), bid, ask, _FLOW_OI.get(sym)),
+                          kind="flow", sym=parsed[0])
+            sent += 1
+        except Exception as e:
+            log(f"صفقات الأوبشن: تنبيه {sym}: {e}")
+    return sent
+
+
+def _flow_load():
+    global _FLOW_SPOTS
+    _FLOW_SPOTS = _flow_spots(FLOW_SYMBOLS)
+    _FLOW_OI.clear()
+    for s in FLOW_SYMBOLS:
+        if s not in _FLOW_SPOTS:
+            log(f"صفقات الأوبشن: {s}: ما لقيت سعر السهم")
+            continue
+        c = _flow_contracts(s, _FLOW_SPOTS[s])
+        _FLOW_OI.update(c)
+        log(f"صفقات الأوبشن: {s} {_FLOW_SPOTS[s]:.2f}: {len(c)} عقد")
+    log(f"صفقات الأوبشن: المجموع {len(_FLOW_OI)} عقد")
+
+
+def _flow_libs():
+    """msgpack و websocket-client - لو مو مثبتة يثبتها لحاله."""
+    try:
+        import msgpack, websocket
+    except ImportError:
+        import subprocess
+        log("صفقات الأوبشن: أثبّت websocket-client و msgpack ...")
+        subprocess.run([sys.executable, "-m", "pip", "install", "-q", "websocket-client", "msgpack"], check=False)
+        import msgpack, websocket
+    return msgpack, websocket
+
+
+class _FlowFatal(Exception):
+    pass
+
+
+def _flow_stream():
+    """يفتح البث لين تخلص الجلسة أو ينقطع."""
+    msgpack, websocket = _flow_libs()
+    BIN = websocket.ABNF.OPCODE_BINARY
+    ws = websocket.create_connection(f"wss://stream.data.alpaca.markets/v1beta1/{FLOW_FEED}", timeout=15,
+                                     header=["Content-Type: application/msgpack"])
+    try:
+        def recv():
+            data = ws.recv()
+            if isinstance(data, str):
+                data = data.encode()
+            m = msgpack.unpackb(data, timestamp=3, raw=False)
+            return m if isinstance(m, list) else [m]
+
+        def check(msgs):
+            for m in msgs:
+                if m.get("T") == "error":
+                    code, msg = m.get("code"), m.get("msg")
+                    if code in (401, 402, 405, 406, 409):
+                        raise _FlowFatal(f"{code} {msg}")
+                    log(f"صفقات الأوبشن: خطأ من ألباكا {code} {msg}")
+
+        recv()                                                     # connected
+        ws.send(msgpack.packb({"action": "auth", "key": ALPACA_KEY, "secret": ALPACA_SECRET}), BIN)
+        check(recv())
+        syms = sorted(_FLOW_OI)
+        for i in range(0, len(syms), FLOW_SUB_CHUNK):
+            ws.send(msgpack.packb({"action": "subscribe", "trades": syms[i:i + FLOW_SUB_CHUNK]}), BIN)
+        log(f"صفقات الأوبشن: ✅ البث شغال على {len(syms)} عقد ({FLOW_FEED}) - الحد {_fmt_usd(FLOW_MIN_PREMIUM)}")
+        ws.settimeout(1)
+        while _flow_session():
+            try:
+                msgs = recv()
+            except websocket.WebSocketTimeoutException:
+                msgs = []
+            check(msgs)
+            for m in msgs:
+                if m.get("T") == "t":
+                    _flow_add(m["S"], m.get("t") or datetime.now(timezone.utc), float(m["p"]),
+                              int(m["s"]), m.get("x", "?"))
+            _flow_flush()
+        _flow_flush(force=True)
+    finally:
+        try:
+            ws.close()
+        except Exception:
+            pass
+
+
+def flow_run_forever():
+    if not (ALPACA_KEY and ALPACA_SECRET):
+        log("صفقات الأوبشن: ❌ يحتاج ALPACAAPIKEY و ALPACASECRETKEY - القسم مطفي")
+        return
+    log(f"صفقات الأوبشن الكبيرة: بدأ - {', '.join(FLOW_SYMBOLS)} | الحد {_fmt_usd(FLOW_MIN_PREMIUM)}")
+    loaded_day, wait, warned = None, 5, set()
+    while True:
+        try:
+            if not _flow_session():
+                time.sleep(30)
+                continue
+            today = pd.Timestamp.now(tz=NY).date()
+            if loaded_day != today or not _FLOW_OI:
+                _flow_load()
+                loaded_day = today
+            if not _FLOW_OI:
+                time.sleep(300)
+                continue
+            _flow_stream()
+            wait = 5
+        except _FlowFatal as e:
+            log(f"صفقات الأوبشن: ألباكا رفض البث: {e}")
+            if str(e)[:3] not in warned:
+                warned.add(str(e)[:3])
+                send_telegram("⚠️ صفقات الأوبشن الكبيرة واقفة: ألباكا رفض البث\n"
+                              f"السبب: {e}\n"
+                              "406 = فيه بوت ثاني فاتح بث أوبشن بنفس المفاتيح | "
+                              "409 = الاشتراك ما فيه OPRA | 405 = عقود كثيرة (قلل الأسهم أو FLOW_MAX_DTE)")
+            time.sleep(300)
+        except Exception as e:
+            log(f"صفقات الأوبشن: خطأ {e} - أعيد بعد {wait} ثانية")
+            time.sleep(wait)
+            wait = min(wait * 2, 300)
+
+
+def flow_self_test():
+    """python gap_scanner.py --flowtest — يجرب التجميع والرسالة على صفقات وهمية بدون نت."""
+    global SHOW_SECTOR
+    t = datetime(2026, 11, 27, 18, 13, 5, tzinfo=timezone.utc)
+    assert _flow_parse("AAPL261127C00335000") == ("AAPL", datetime(2026, 11, 27).date(), True, 335.0)
+    assert _flow_parse("GOOGL261204P00300500")[3] == 300.5
+    _FLOW_OI.update({"AAPL261127C00335000": 576, "NVDA261218P00180000": 1200})
+    _flow_add("AAPL261127C00335000", t, 23.28, 200, "C")      # سبليت (مثل صفقة آبل بالصورة)
+    _flow_add("AAPL261127C00335000", t, 23.28, 100, "C")
+    _flow_add("NVDA261218P00180000", t, 6.10, 800, "C")       # سويب على الأسك وأكبر من المفتوح
+    _flow_add("NVDA261218P00180000", t, 6.10, 600, "I")
+    _flow_add("NVDA261218P00180000", t, 6.15, 400, "X")
+    _flow_add("MSFT261218C00500000", t, 1.00, 5, "C")         # صغيرة = ما تنرسل
+    quotes = {"AAPL261127C00335000": (21.90, 24.75), "NVDA261218P00180000": (5.95, 6.10)}
+    saved, SHOW_SECTOR = SHOW_SECTOR, False
+    try:
+        n = _flow_flush(force=True, quote_fn=lambda s: quotes.get(s, (None, None)),
+                        spot_fn=lambda r: {"AAPL": 358.99, "NVDA": 176.40}[r])
+    finally:
+        SHOW_SECTOR = saved
+    assert n == 2, n
+    assert _flow_side(23.28, 21.90, 24.75)[0] == "BB" and _flow_side(6.10, 5.95, 6.10)[0] == "A"
+    assert _flow_sentiment(True, "B") == "🔴 هابطة" and _flow_sentiment(False, "B") == "🟢 صاعدة"
+    assert _flow_session(pd.Timestamp("2026-11-30 10:00", tz=NY))
+    assert not _flow_session(pd.Timestamp("2026-11-28 10:00", tz=NY))       # سبت
+    print("FLOW TEST OK")
+
+
+# ================== (18) CISD + سحب سيولة + فير فاليو قاب - فريم 15 دقيقة ==================
+def _cisd_regular(df):
+    """شموع 15 دقيقة للجلسة الرسمية بس (9:30 - 4 نيويورك)، أيام الأسبوع."""
+    if df is None or df.empty:
+        return pd.DataFrame(columns=OHLC)
+    df = to_ny(df)[OHLC]
+    m = df.index.hour * 60 + df.index.minute
+    return df[(m >= 9 * 60 + 30) & (m < 16 * 60) & (df.index.weekday < 5)]
+
+
+def check_cisd(c, min_run=None, lookback=None, max_after=None):
+    """آخر شمعة مقفلة (c.iloc[-1]) هي شمعة التأكيد؟ يرجع تفاصيل النموذج أو None.
+    🟢: شموع حمراء ورا بعض → سحب تحت قاع الشموع اللي قبلها → صعود فيه FVG → إغلاق فوق افتتاح أول حمراء.
+    🔴: بالعكس. كل النموذج من نفس اليوم."""
+    min_run = min_run or CISD_MIN_RUN
+    lookback = lookback or CISD_SWEEP_LOOKBACK
+    max_after = max_after or CISD_MAX_AFTER
+    n = len(c)
+    if n < min_run + 3:
+        return None
+    O, H, L, C = (c[k].astype(float).to_numpy() for k in OHLC)
+    days = [pd.Timestamp(x).date() for x in c.index]
+    i = n - 1
+    for bull in (True, False):
+        w0 = max(0, i - max_after)
+        win = range(w0, i)
+        if not len(win):
+            continue
+        ext = min(win, key=lambda j: L[j]) if bull else max(win, key=lambda j: H[j])   # شمعة السحب
+        if days[ext] != days[i]:
+            continue
+        against = (lambda j: C[j] < O[j]) if bull else (lambda j: C[j] > O[j])        # حمراء للصعودي
+        k = ext if against(ext) else ext - 1
+        if k < 0 or not against(k) or days[k] != days[i]:
+            continue
+        s = k
+        while s - 1 >= 0 and against(s - 1) and days[s - 1] == days[i]:
+            s -= 1
+        run = k - s + 1
+        if run < min_run:
+            continue
+        level = O[s]                                  # CISD = افتتاح أول شمعة بالسلسلة
+        prior = range(max(0, s - lookback), s)
+        if not len(prior):
+            continue
+        if bull:
+            ref = min(L[j] for j in prior)
+            if not L[ext] < ref:
+                continue
+            if not C[i] > level or any(C[j] > level for j in range(ext + 1, i)):
+                continue                              # أول إغلاق فوق المستوى بس
+            fvgs = [(H[j - 2], L[j], j) for j in range(ext + 2, i + 1) if L[j] > H[j - 2]]
+        else:
+            ref = max(H[j] for j in prior)
+            if not H[ext] > ref:
+                continue
+            if not C[i] < level or any(C[j] < level for j in range(ext + 1, i)):
+                continue
+            fvgs = [(H[j], L[j - 2], j) for j in range(ext + 2, i + 1) if H[j] < L[j - 2]]
+        if not fvgs:
+            continue
+        lo, hi, fj = max(fvgs, key=lambda f: f[1] - f[0])     # أكبر فير قاب بالحركة
+        return {"side": "bull" if bull else "bear", "level": float(level), "run": run,
+                "run_start": c.index[s], "sweep": float(L[ext] if bull else H[ext]), "ref": float(ref),
+                "sweep_t": c.index[ext], "fvg": (float(lo), float(hi)), "fvg_t": c.index[fj],
+                "close": float(C[i]), "open": float(O[i]), "t": c.index[i],
+                "end": c.index[i] + pd.Timedelta(minutes=15)}
+    return None
+
+
+def _cisd_daily(df):
+    """الشموع اليومية (الجلسة الرسمية) من شموع 15 دقيقة: DataFrame بفهرس التاريخ."""
+    r = _cisd_regular(df)
+    if r.empty:
+        return r
+    g = r.groupby(r.index.date)
+    return pd.DataFrame({"Open": g["Open"].first(), "High": g["High"].max(),
+                         "Low": g["Low"].min(), "Close": g["Close"].last()})
+
+
+def cisd_levels(daily, today):
+    """مستويات الدعم والمقاومة: اليوم السابق، الأسبوع السابق، ودعم/مقاومة يومي (قمم وقيعان واضحة).
+    يرجع {"sup": [(الاسم، السعر)], "res": [(الاسم، السعر)]}"""
+    d = daily[[x < today for x in daily.index]]
+    out = {"sup": [], "res": []}
+    if d.empty:
+        return out
+    pd_ = d.iloc[-1]
+    out["sup"].append((f"قاع اليوم السابق ({d.index[-1]:%m-%d})", float(pd_["Low"])))
+    out["res"].append((f"قمة اليوم السابق ({d.index[-1]:%m-%d})", float(pd_["High"])))
+    wk0 = today - timedelta(days=today.weekday())
+    pw = d[[wk0 - timedelta(days=7) <= x < wk0 for x in d.index]]
+    if not pw.empty:
+        out["sup"].append(("قاع الأسبوع السابق", float(pw["Low"].min())))
+        out["res"].append(("قمة الأسبوع السابق", float(pw["High"].max())))
+    lo, hi, idx = d["Low"].tolist(), d["High"].tolist(), list(d.index)
+    for j in range(2, len(d) - 2):                       # قمة/قاع أعلى/أقل من الشمعتين قبلها وبعدها
+        if lo[j] <= min(lo[j - 2:j] + lo[j + 1:j + 3]):
+            out["sup"].append((f"دعم يومي ({idx[j]:%m-%d})", float(lo[j])))
+        if hi[j] >= max(hi[j - 2:j] + hi[j + 1:j + 3]):
+            out["res"].append((f"مقاومة يومي ({idx[j]:%m-%d})", float(hi[j])))
+    return out
+
+
+def cisd_near(r, levels):
+    """المستويات اللي صار عندها السحب: [(الاسم، السعر)]، الأقرب أول."""
+    x = r["sweep"]
+    lst = levels["sup"] if r["side"] == "bull" else levels["res"]
+    # قمة اليوم السابق اللي تحت السعر = دعم، وقاع اليوم السابق اللي فوقه = مقاومة
+    lst = lst + [(n, p) for n, p in (levels["res"] if r["side"] == "bull" else levels["sup"])
+                 if "اليوم السابق" in n or "الأسبوع السابق" in n]
+    hits = []
+    for name, px in lst:
+        pierced = (x < px < r["level"]) if r["side"] == "bull" else (r["level"] < px < x)
+        if abs(x / px - 1) * 100 <= CISD_NEAR_PCT or pierced:
+            hits.append((name, px))
+    seen, out = set(), []
+    for name, px in sorted(hits, key=lambda h: abs(h[1] - x)):
+        if round(px, 2) not in seen:
+            seen.add(round(px, 2))
+            out.append((name, px))
+    return out[:3]
+
+
+def cisd_message(t, r, near):
+    bull = r["side"] == "bull"
+    lt = lambda ts: pd.Timestamp(ts).tz_convert(LOCAL_TZ)
+    lo, hi = r["fvg"]
+    risk = abs(r["close"] - r["sweep"])
+    L = [f"{'🟢 CISD صعودي' if bull else '🔴 CISD هبوطي'} — فريم 15 دقيقة",
+         f"السهم: ${t}",
+         (f"شموع حمراء: {r['run']} ورا بعض — افتتاح أولها (CISD): {r['level']:.2f}" if bull else
+          f"شموع خضراء: {r['run']} ورا بعض — افتتاح أولها (CISD): {r['level']:.2f}"),
+         (f"💧 سحب سيولة: نزل {r['sweep']:.2f} تحت قاع الشموع اللي قبله ({r['ref']:.2f})" if bull else
+          f"💧 سحب سيولة: طلع {r['sweep']:.2f} فوق قمة الشموع اللي قبله ({r['ref']:.2f})"),
+         f"FVG {'صاعد' if bull else 'هابط'}: {lo:.2f} ← {hi:.2f}",
+         f"✅ التأكيد: شمعة قفلت {r['close']:.2f} {'فوق' if bull else 'تحت'} {r['level']:.2f}"]
+    if near:
+        L.append("📍 عند: " + " | ".join(f"{n} {p:.2f}" for n, p in near))
+    else:
+        L.append("📍 مو عند دعم/مقاومة يومي أو اليوم السابق")
+    L.append(f"🛑 الوقف: {'قاع' if bull else 'قمة'} السحب {r['sweep']:.2f} "
+             f"({risk / r['close'] * 100:.1f}%)")
+    L.append(f"السحب {lt(r['sweep_t']):%H:%M} | التأكيد {lt(r['t']):%H:%M} (توقيتك)")
+    return "\n".join(L)
+
+
+def _cisd_bars(symbols, days):
+    """شموع 15 دقيقة: ألباكا (SIP لحظي) وإذا ما رجع شي ياهو. يرجع {الرمز: DataFrame}."""
+    now = pd.Timestamp.now(tz=NY)
+    out = {}
+    if ALPACA_KEY and ALPACA_SECRET:
+        try:
+            out = _i24_fetch_bars(symbols, now - pd.Timedelta(days=days), ALGO_FEED)
+        except Exception as e:
+            log(f"CISD: ألباكا: {e}")
+    miss = [s for s in symbols if s not in out or out[s].empty]
+    if miss:
+        for t, df in download_batches(miss, 100, period=f"{min(days, 59)}d", interval="15m", prepost=False):
+            out[t] = to_ny(df)[OHLC]
+    return out
+
+
+_CISD_LEVELS = {}      # الرمز -> (اليوم، المستويات)
+
+
+def scan_cisd(symbols, sent, now=None, send=True, only_new=True):
+    """يفحص آخر شمعة 15 دقيقة مقفلة. only_new=False = كل النماذج اليوم (للتجربة)."""
+    now = now or pd.Timestamp.now(tz=NY)
+    today = now.date()
+    need_lv = [s for s in symbols if (_CISD_LEVELS.get(s) or (None,))[0] != today]
+    if need_lv:
+        for t, df in _cisd_bars(need_lv, 60).items():
+            try:
+                _CISD_LEVELS[t] = (today, cisd_levels(_cisd_daily(df), today))
+            except Exception as e:
+                log(f"CISD: مستويات {t}: {e}")
+    hits = 0
+    for t, df in _cisd_bars(symbols, 5).items():
+        try:
+            c = _cisd_regular(df)
+            c = c[(c.index + pd.Timedelta(minutes=15)) <= now]          # المقفلة بس
+            ends = range(len(c) - 1, len(c)) if only_new else range(len(c))
+            for e in ends:
+                part = c.iloc[:e + 1]
+                if part.empty or pd.Timestamp(part.index[-1]).date() != today:
+                    continue
+                r = check_cisd(part)
+                if not r:
+                    continue
+                if only_new and (now - r["end"]).total_seconds() / 60 > CISD_MAX_ALERT_DELAY_MIN:
+                    continue
+                key = f"{t}-cisd-{r['side']}-{r['t']}"
+                if key in sent:
+                    continue
+                if only_new:
+                    sent.add(key)
+                    _append_line(CISD_SENT_FILE, key)
+                near = cisd_near(r, (_CISD_LEVELS.get(t) or (None, {"sup": [], "res": []}))[1])
+                msg = cisd_message(t, r, near)
+                hits += 1
+                if send:
+                    send_telegram(msg if only_new else "🧪 تجربة\n" + msg, kind="cisd", sym=t)
+                else:
+                    print(msg + "\n")
+        except Exception as e:
+            log(f"CISD: {t}: خطأ - {e}")
+    log(f"[{datetime.now():%H:%M}] CISD 15 دقيقة: {len(symbols)} سهم — {hits} تنبيه")
+    return hits
+
+
+def cisd_run_forever():
+    symbols = CISD_SYMBOLS or stocks_only(WATCH_SYMBOLS)
+    log(f"CISD 15 دقيقة: بدأ — {', '.join(symbols)} (وقت السوق الرسمي)")
+    sent = _load_set(CISD_SENT_FILE)
+    done = set()
+    while True:
+        try:
+            now = pd.Timestamp.now(tz=NY)
+            m = now.hour * 60 + now.minute
+            if now.weekday() < 5 and 9 * 60 + 45 <= m <= 16 * 60 + 10:
+                edge = now.floor("15min")
+                for sec in CISD_SCAN_AFTER_SEC:
+                    slot = edge + pd.Timedelta(seconds=sec)
+                    if slot <= now < slot + pd.Timedelta(minutes=2) and slot not in done:
+                        done.add(slot)
+                        scan_cisd(symbols, sent, now)
+                done = {x for x in done if now - x < pd.Timedelta(hours=2)}
+        except Exception as e:
+            log(f"CISD: خطأ {e}")
+        time.sleep(15)
+
+
+def cisd_self_test():
+    """python gap_scanner.py --cisdtest — نفس نموذج AMZN بالصورة على شموع وهمية بدون نت."""
+    bars = [  # (فتح، أعلى، أقل، إغلاق) - 15 دقيقة من 9:30
+        (244.6, 244.9, 243.8, 244.0), (244.0, 244.3, 243.2, 243.4), (243.4, 243.8, 242.6, 242.8),
+        (242.8, 243.0, 242.4, 242.6), (242.6, 243.0, 241.9, 242.4),
+        (243.7, 243.9, 237.3, 237.9),                  # حمراء كبيرة (القاع اللي قبل = 237.3)
+        (237.9, 241.2, 237.6, 241.0), (241.0, 242.3, 239.5, 241.3),
+        (241.1, 241.1, 237.2, 237.4),                  # أول حمراء بالسلسلة — افتتاحها 241.10 (CISD)
+        (237.6, 239.3, 236.4, 236.7),                  # حمراء ثانية
+        (236.5, 237.0, 235.65, 236.7),                 # سحب تحت 237.3
+        (236.7, 238.4, 236.6, 238.1), (238.1, 239.0, 237.7, 238.2),
+        (238.2, 238.4, 237.3, 237.6),
+        (237.6, 240.6, 239.5, 240.4),                  # فير قاب: 238.4 ← 240.2
+        (240.4, 243.2, 240.2, 242.9),                  # يقفل فوق 241.10 = تنبيه
+    ]
+    idx = pd.date_range("2026-11-30 09:30", periods=len(bars), freq="15min", tz=NY)
+    c = pd.DataFrame(bars, columns=OHLC, index=idx)
+    for k in range(len(c) - 1):
+        assert check_cisd(c.iloc[:k + 1]) is None or k == len(c) - 1, k
+    r = check_cisd(c)
+    assert r and r["side"] == "bull" and r["level"] == 241.1 and r["run"] == 2, r
+    assert r["sweep"] == 235.65 and r["ref"] == 237.3 and r["fvg"] == (238.4, 240.2), r
+    print("✅ صعودي: حمراوين (افتتاح 241.10) + سحب 235.65 تحت 237.30 + FVG + إغلاق 242.90 فوق 241.10")
+    nofvg = c.copy()
+    for row, low in ((12, 236.9), (14, 238.3), (15, 238.3)):
+        nofvg.iloc[row, nofvg.columns.get_loc("Low")] = low
+    assert check_cisd(nofvg) is None
+    print("✅ بدون فير قاب = ما فيه تنبيه")
+    nosw = c.copy(); nosw.iloc[10, nosw.columns.get_loc("Low")] = 237.4; nosw.iloc[9, nosw.columns.get_loc("Low")] = 237.35
+    assert check_cisd(nosw) is None
+    print("✅ ما سحب تحت قاع الشموع اللي قبله = ما فيه تنبيه")
+    one = c.copy(); one.iloc[9, one.columns.get_loc("Close")] = 237.7     # شمعة حمراء وحدة بس
+    one.iloc[9, one.columns.get_loc("Open")] = 237.5
+    assert check_cisd(one) is None
+    print("✅ شمعة حمراء وحدة = ما فيه تنبيه")
+    flip = c.copy()                                    # هبوطي: نفس الشموع مقلوبة
+    for col in OHLC:
+        flip[col] = 500 - c[col]
+    flip = flip.rename(columns={"High": "Low", "Low": "High"})[OHLC]
+    rb = check_cisd(flip)
+    assert rb and rb["side"] == "bear" and abs(rb["level"] - 258.9) < 1e-9, rb
+    print("✅ هبوطي (مقلوب): خضراوين + سحب فوق القمة + FVG هابط + إغلاق تحت افتتاح أول خضراء")
+    daily = pd.DataFrame({"Open": [240, 238, 239, 237, 236], "High": [242, 240, 241, 239, 245],
+                          "Low": [237, 235.6, 237, 236.5, 236], "Close": [238, 239, 238, 238, 244]},
+                         index=[datetime(2026, 11, d).date() for d in (20, 23, 24, 25, 26)])
+    lv = cisd_levels(daily, datetime(2026, 11, 30).date())
+    near = cisd_near(r, lv)
+    assert near and near[0][1] == 235.6, near
+    print(cisd_message("AMZN", r, near))
+    print("CISD TEST OK")
+
+
 def main():
     if "--algotest" in sys.argv:
         algo_self_test()
@@ -4277,6 +4916,17 @@ def main():
     if "--ifvg24test" in sys.argv:
         ifvg24_self_test()
         return
+    if "--flowtest" in sys.argv:
+        flow_self_test()
+        return
+    if "--cisdtest" in sys.argv:
+        cisd_self_test()
+        return
+    if "--cisdnow" in sys.argv:   # تجربة حقيقية: python gap_scanner.py --cisdnow [--send] [AMZN ...]
+        _load_chats()
+        syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or CISD_SYMBOLS or stocks_only(WATCH_SYMBOLS)
+        scan_cisd(syms, set(), send="--send" in sys.argv, only_new=False)
+        return
     once = "--once" in sys.argv
     _load_chats()
     discover_groups()
@@ -4310,6 +4960,9 @@ def main():
                           (ENABLE_ALGO and ALGO_BIG, "خوارزميات الأسهم الكبيرة"),
                           (ENABLE_ALGO and ALGO_BIG and ALGO_ICE, "الآيس بيرغ"),
                           (ENABLE_FRIMON, "سحب الجمعة/الاثنين (كول)"),
+                          (ENABLE_CISD, f"CISD 15 دقيقة ({len(CISD_SYMBOLS or stocks_only(WATCH_SYMBOLS))} سهم)"),
+                          (ENABLE_FLOW and ENABLE_ALGO,
+                           f"صفقات الأوبشن الكبيرة ({len(FLOW_SYMBOLS)} سهم، {_fmt_usd(FLOW_MIN_PREMIUM)} وفوق)"),
                           (ENABLE_RSPLIT_SHORT, "التجزئة العكسية")) if on)
                       + (f" + تقرير القاما اليومي ({len(GEX_SYMBOLS or WATCH_SYMBOLS)} رمز، "
                          f"{GEX_DAILY_AT_NY[0]}:{GEX_DAILY_AT_NY[1]:02d} نيويورك)" if ENABLE_GEX_DAILY else "")
@@ -4323,6 +4976,10 @@ def main():
             threading.Thread(target=bz_run_forever, daemon=True, name="borrow_zero").start()
         if ENABLE_IFVG24 and (ENABLE_IFVG24_1H or ENABLE_IFVG24_4H):   # (1-24) الإنفيرجن على 24 ساعة
             threading.Thread(target=ifvg24_run_forever, daemon=True, name="ifvg24").start()
+        if ENABLE_CISD:          # (18) CISD + سحب سيولة + فير قاب - 15 دقيقة
+            threading.Thread(target=cisd_run_forever, daemon=True, name="cisd").start()
+        if ENABLE_FLOW:          # (17) صفقات الأوبشن الكبيرة (بث ألباكا)
+            threading.Thread(target=flow_run_forever, daemon=True, name="flow").start()
 
     pwl_last = 0.0
     ifvg_last = None
