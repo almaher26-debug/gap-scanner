@@ -1,6 +1,7 @@
 # ===== بوت الشورت (Short bot) =====
 # فيه الأقسام الشغالة بس (الأقسام المطفية انحذفت من الملف - 9 نوفمبر 2026)
 # 19 نوفمبر 2026: انحذف ماسح السيولة (2) والزخم (4د) والأخبار (7) وذروة البيع (13) ودلتا الحجم CVD (14)
+# 2 ديسمبر 2026: انحذفت أقسام البني ستوك: الشورت صفر (4ج) ونزول الشورت (4ج-2) وخوارزميات التقطيع (6) والبني ستوك (6ج)
 # التشغيل على Railway: python short_bot.py  (المتغيرات: TELEGRAM_TOKEN + ALPACAAPIKEY + ALPACASECRETKEY)
 """
 بوت التنبيهات - يشتغل على Railway ويرسل على تيليجرام
@@ -13,35 +14,10 @@
     - حجم الجاب: 50 سنت وفوق (ساعة) و1$ وفوق (4 ساعات)، والتنبيه بعد إغلاق الشمعة بدقيقة
     - ENABLE_IFVG = False يطفيه (أو ENABLE_IFVG_1H / ENABLE_IFVG_4H لكل فريم)
 
-(4ج) الشورت صفر اللحظي - من Interactive Brokers (نفس ChartExchange)
-    - الأسهم: من 1$ إلى 10$ وقيمتها السوقية من 1 إلى 100 مليون
-    - تنبيه "🚫 الشورت صفر" لما المتاح للشورت يوصل صفر، مع حجم الشورت آخر 15 يوم (FINRA)
-    - أقصى 64 تنبيه باليوم (BZ_MAX_PER_DAY) موزعة على 24 ساعة (BZ_SPREAD_24H)، وتنبيه واحد لكل سهم كل 7 أيام
-    - قائمة أسبوعية كل أحد: 10 أسهم صار الشورت عندها صفر خلال آخر 7 أيام
-    - ENABLE_BORROW_ZERO = False يطفيه
-
-(4ج-2) نزول الشورت المتاح - نفس مصدر وأسهم (4ج)
-    - تنبيه "📉 نزول الشورت المتاح" لما المتاح ينزل أكثر من 90% عن أعلى رقم خلال آخر 30 يوم (وما وصل صفر)
-    - يشترك مع (4ج) بنفس الحد: 64 تنبيه باليوم للقسمين مع بعض، موزعة على 24 ساعة، وتنبيه واحد لكل سهم كل 7 أيام
-    - BZ_DROP_ALERTS = False يطفيه
-
 (4ب) التجزئة العكسية - أسهم ناسداك
     - كل يوم سوق (بعد 10 الصبح نيويورك): الأسهم اللي سوت تجزئة عكسية جديدة بس
     - كل جمعة: قائمة بتجزئات آخر 7 أيام
     - ENABLE_RSPLIT_SHORT = False يطفيه
-
-(6) كشف خوارزميات التقطيع - من ألباكا
-    - الأسهم: أسهم ناسداك اللي سعرها من 1$ إلى 15$ وسوت تجزئة عكسية خلال آخر 3 شهور
-    - يدور على صفقات صغيرة (10 أسهم وأقل) بنفس الحجم بالضبط، مثل 1، 1، 1، 1...
-    - تنبيه لو تكررت 300 مرة أو أكثر خلال 5 دقايق، وقوي عند 600
-    - يقدّر هل غالبها شراء ولا بيع من اتجاه السعر (تقريبي)
-    - البيانات من كل البورصات (sip) لحظية بالباقة المدفوعة (ALGO_DELAY_MIN = 0)
-    - ALGO_SMALL=0 في Railway يطفيه
-
-(6ج) خوارزميات البني ستوك - نفس منطق (6) بالضبط
-    - الأسهم: ناسداك من 1$ إلى 5$ وقيمتها السوقية 40 مليون دولار وتحت (أنشط 300)
-    - تنبيه واحد بس لكل سهم كل 24 ساعة (ALGO_PENNY_ONCE_HOURS، ونفسه للقسم (6) ALGO_SMALL_ONCE_HOURS)
-    - ALGO_PENNY=0 في Railway يطفيه
 
 (6ب) خوارزميات الأسهم الكبيرة - قائمة المراقبة (WATCH_SYMBOLS) - من ألباكا
     - 300 صفقة أو أكثر ورا بعض بحجم سهم واحد بالضبط، وما بينها ولا صفقة بحجم ثاني، والفاصل 5 ثواني أو أقل
@@ -180,38 +156,6 @@ GAP_BASE_MIN = 15                # البيانات تنحمّل بشموع 15 �
 GAP_SCAN_AFTER_CLOSE_MIN = (1, 5, 12)   # يفحص بعد الإغلاق بكذا دقيقة (الأولى هي الأساسية)
 GAP_SENT_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gap_sent.txt")   # في /data عشان ما يعيد نفس التنبيه بعد إعادة التشغيل أو الرفع
 
-# ---- (4ج) الشورت صفر اللحظي: الأسهم المتاحة للشورت وصلت صفر (Interactive Brokers كل 15 دقيقة) ----
-ENABLE_BORROW_ZERO = True  # True = شغال | False = مطفي
-BZ_ZERO_ALERTS = False           # تنبيه "🚫 الشورت صفر" اللحظي: False = مطفي | True = يرجع
-BZ_SPREAD_24H = True             # True = التنبيهات تنقسم على 24 ساعة (وحدة كل 24÷BZ_MAX_PER_DAY = 22.5 دقيقة) | False = ترسل فوراً
-BZ_MAX_PER_DAY = 64              # أقصى عدد تنبيهات الشورت صفر باليوم | 0 = بدون حد
-BZ_COOLDOWN_DAYS = 7             # تنبيه واحد لكل سهم كل كذا يوم | 0 = بدون حد
-BZ_MIN_PRICE = 1                 # أقل سعر: الأسهم فوق دولار بس (0 = بدون حد)
-BZ_MAX_PRICE = 10                # أعلى سعر (0 = بدون حد)
-BZ_MIN_MARKET_CAP = 1_000_000    # أقل قيمة سوقية: 1 مليون
-BZ_MAX_MARKET_CAP = 100_000_000  # أعلى قيمة سوقية: 100 مليون (0 = بدون حد)
-BZ_FTP_HOSTS = ("ftp2.interactivebrokers.com", "ftp3.interactivebrokers.com")   # ftp2 أول (ftp3 يعلّق)
-BZ_FTP_TIMEOUT = 10              # ثواني لكل محاولة (كانت 25 وتضيّع دقيقة كاملة)
-BZ_EVERY_MIN = 2                 # كل كم دقيقة يفحص (كانت 15) — يمسك تحديث IBKR خلال دقيقتين
-BZ_WARN_AFTER_MIN = 60           # ينبهك لو ملف IBKR ما تحمّل من كذا دقيقة
-BZ_UNIVERSE_EVERY_MIN = 60       # كل كم دقيقة يحدث قائمة البني ستوك (السعر والقيمة السوقية)
-# ---- (4ج-2) نزول الشورت المتاح (نفس الطابور والحد اليومي 64 مع الشورت صفر) ----
-BZ_DROP_ALERTS = False           # True = شغال | False = مطفي
-BZ_DROP_PCT = 90                 # ينبه لما المتاح ينزل أكثر من كذا % عن أعلى رقم بالفترة
-BZ_DROP_DAYS = 30                # الفترة: آخر شهر
-BZ_DROP_MIN_HIGH = 10_000        # أعلى رقم بالفترة لازم يكون كذا سهم وفوق (يشيل الأسهم اللي متاحها أصلاً قليل)
-BZ_SHORT_DAYS = 15               # كم يوم من حجم الشورت يكتب في التنبيه
-BZ_STATE_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "borrow_state.json")   # يُحفظ في /data عشان ما يضيع مع كل رفع
-
-# ---- قائمة الشورت صفر الأسبوعية (كل يوم أحد) ----
-#   10 أسهم صار المتاح للشورت عندها صفر خلال آخر 7 أيام (الأحدث أول)
-BZ_WEEKLY_ZERO = True            # True = شغالة | False = مطفية
-BZ_WEEKLY_N = 10                 # كم سهم بالقائمة
-BZ_WEEKLY_DAYS = 7               # الفترة: آخر أسبوع
-BZ_WEEKLY_DAY = 6                # يوم الإرسال: 6 = الأحد (0 = الاثنين)
-BZ_WEEKLY_HOUR = 0               # يرسلها من هالساعة وطالع (توقيتك)
-BZ_WEEKLY_MAX_RISE = 30          # يستبعد السهم لو ارتفع أكثر من كذا % خلال الأسبوع (0 = بدون فلتر)
-
 # ---- (1ك-2) سحب سيولة دعم ومقاومة الأسبوع السابق - فريم 4 ساعات - قائمة المراقبة ----
 PWL_EVERY_MIN = 5                # كل كم دقيقة يفحص وقت السوق
 PWL_MAX_ALERT_DELAY_MIN = 30     # ما ينبه على شمعة قفلت من أكثر من كذا دقيقة
@@ -232,6 +176,35 @@ PW4H_WICK_ONLY = True  # True = الذيل بس يكسر المستوى، الا
 ENABLE_PDL_1H = True   # الدعم: True = شغال | False = مطفي
 ENABLE_PDH_1H = True   # المقاومة: True = شغال | False = مطفي
 PD1H_WICK_ONLY = True  # True = الذيل بس يكسر المستوى (الافتتاح والإغلاق بجهته) | False = الإغلاق بس
+
+# ---- شروط سحب السيولة (2 ديسمبر 2026) - (1ك-2) الأسبوعي و(1ي) اليومي ----
+#   1) أول سحب: لو السهم سحب المستوى أكثر من مرة نعتمد على أول شمعة سحب (أول قمة / أول قاع)
+#   2) التنبيه ما يطلع على شمعة السحب، يطلع على الكسر بإغلاق:
+#      🔴 مقاومة: إغلاق تحت قاع الحركة اللي سحبت المقاومة → بوت
+#      🟢 دعم: إغلاق فوق قمة الحركة اللي سحبت الدعم → كول
+#      الأسبوعي: إغلاق شمعة ساعة | اليومي: إغلاق شمعة 15 دقيقة
+#   3) أي إغلاق برا المستوى (فوق المقاومة / تحت الدعم) يلغي الاتجاه باقي اليوم (والأسبوع بالأسبوعي)
+#   4) الوقف = أطرف نقطة وصلها السعر بعد أول سحب
+SWEEP_FIRST = True               # True = الشروط فوق | False = مثل قبل (التنبيه على شمعة السحب نفسها)
+#   فريم السحب والكسر: الشهري 4 ساعات | الأسبوعي ساعة | اليومي 15 دقيقة
+SWEEP_MONTHLY_MIN = 240          # الشهري (قمة وقاع الشهر السابق): 4 ساعات
+SWEEP_WEEKLY_MIN = 60            # الأسبوعي (قمة وقاع الأسبوع السابق): ساعة
+SWEEP_DAILY_MIN = 15             # اليومي (قمة وقاع اليوم السابق): 15 دقيقة
+# طرف الحركة اللي سحبت: أوطى قاع / أعلى قمة خلال كذا ساعة قبل شمعة السحب (لكل فريم)
+SWING_LOOKBACK_H = {15: 8, 60: 24, 240: 72}
+
+# ---- (1ش) سحب سيولة قمة وقاع الشهر السابق - فريم 4 ساعات - قائمة المراقبة ----
+#   نفس شروط السحب فوق (أول سحب + كسر بإغلاق 4 ساعات ورا طرف الحركة + الإغلاق برا المستوى يلغي باقي الشهر)
+#   المستويات من بري + ماركت + أفتر (4 الفجر - 8 بالليل نيويورك) | تنبيه واحد لكل سهم بالشهر لكل جهة
+ENABLE_PML_4H = True             # الدعم (قاع الشهر السابق ← كول)
+ENABLE_PMH_4H = True             # المقاومة (قمة الشهر السابق ← بوت)
+
+# ---- الأسبوعي يحكم اليومي ----
+#   الأسبوعي بوت (سحب مقاومة الأسبوع) ← ما يطلع كول يومي لين نهاية الأسبوع
+#   الأسبوعي كول (سحب دعم الأسبوع) ← ما يطلع بوت يومي لين نهاية الأسبوع | آخر تنبيه أسبوعي يحكم
+#   الاستثناء: الكول اليومي يطلع لو السحب وصل لدعم الأسبوع السابق، والبوت لو وصل لمقاومة الأسبوع السابق
+WEEKLY_DIR_BLOCK = True          # True = شغال | False = اليومي يطلع كول وبوت عادي
+WEEKLY_LVL_TOL_PCT = 0.3         # "وصل للمستوى": طرف السحب عند مستوى الأسبوع أو قريب منه بكذا %
 
 # ---- (1ي-2) قائمة سحب قمة أمس وقاع أمس - إغلاق يومي - قائمة المراقبة ----
 #   الشمعة اليومية (الجلسة الرسمية 9:30-4 نيويورك، نفس تريدنج فيو):
@@ -350,7 +323,14 @@ ENABLE_FLOW = True               # True = شغال | False = مطفي
 # الأسهم: نفس قائمة المراقبة، أو متغير FLOW_SYMBOLS في Railway (بينها فاصلة)
 FLOW_SYMBOLS = ([s.strip().upper() for s in os.environ.get("FLOW_SYMBOLS", "").split(",") if s.strip()]
                 or stocks_only(WATCH_SYMBOLS))
-FLOW_MIN_PREMIUM = float(os.environ.get("FLOW_MIN_PREMIUM", "500000"))   # أقل بريميوم للتنبيه ($)
+FLOW_MIN_PREMIUM = float(os.environ.get("FLOW_MIN_PREMIUM", "1000000"))  # أقل بريميوم للتنبيه ($) — كان 500 ألف
+# ---- فلتر التنبيهات (2 ديسمبر 2026): قليلة ومفيدة ----
+FLOW_AGGRESSIVE_ONLY = True      # بس الصفقات المستعجلة (عند/قرب الأسك أو البيد) — يشيل اللي بالنص أو بدون سعر
+FLOW_OPEN_ONLY = True            # بس فتح مركز جديد (العدد أكبر من العقود المفتوحة أمس)
+FLOW_HUGE_PREMIUM = 3_000_000    # صفقة بريميومها كذا وفوق تنرسل حتى لو مو فتح مركز
+FLOW_MIN_DTE = 2                 # يشيل عقود اليوم وبكرة (0-1 يوم: مضاربة وتحوّط سريع)
+FLOW_ONE_PER_CONTRACT = True     # تنبيه واحد لكل عقد باليوم
+FLOW_MAX_PER_SYMBOL_DAY = 3      # أقصى تنبيهات لكل سهم باليوم (الأكبر أول ما يوصل) | 0 = بدون حد
 FLOW_FEED = os.environ.get("FLOW_FEED", "opra").lower()   # opra = لحظي كامل | indicative = مجاني ومو كامل
 FLOW_MAX_DTE = 60                # العقود اللي تنتهي خلال كذا يوم
 FLOW_STRIKE_RANGE_PCT = 20       # السترايكات داخل ±كذا % من السعر
@@ -399,37 +379,6 @@ ALGO_FEED = os.environ.get("ALGO_FEED", "sip").lower()
 # باقة ألباكا المدفوعة (Algo Trader Plus) = sip لحظي، فالتأخير صفر
 # لو رجعت للباقة المجانية حط في Railway متغير ALGO_DELAY_MIN = 16
 ALGO_DELAY_MIN = int(os.environ.get("ALGO_DELAY_MIN", "0"))
-# الأسهم: تلقائياً أسهم ناسداك اللي سعرها من 1$ إلى 15$ وسوت تجزئة عكسية خلال آخر 3 شهور
-# ولو تبي قائمة ثابتة حطها في Railway بمتغير ALGO_SYMBOLS (بينها فاصلة)
-ALGO_SYMBOLS = [s.strip().upper() for s in os.environ.get("ALGO_SYMBOLS", "").split(",") if s.strip()]
-ALGO_SMALL = os.environ.get("ALGO_SMALL", "1") != "0"   # 0 = يطفي هالقسم
-ALGO_MIN_PRICE = 1                    # أقل سعر سهم
-ALGO_MAX_PRICE = 15                   # أعلى سعر سهم
-ALGO_MAX_MARKET_CAP = 0               # 0 = بدون شرط قيمة سوقية
-ALGO_RSPLIT_DAYS = 92                 # لازم سوى تجزئة عكسية خلال آخر كذا يوم (3 شهور) - 0 = بدون شرط
-ALGO_MIN_DAY_VOLUME = 50_000          # يشيل الأسهم الميتة (حجم اليوم)
-ALGO_MAX_SYMBOLS = 300                # أقصى عدد أسهم يراقبها (الأنشط أول) - بالعادة أقل من كذا بكثير
-ALGO_POLL_SEC = 15                    # كل كم ثانية يسحب الصفقات الجديدة
-ALGO_MAX_SIZE = 10                    # الأحجام الصغيرة بس: صفقة حجمها 10 أسهم أو أقل (1، 1، 1...)
-ALGO_WINDOW_MIN = 5                   # يعد الصفقات المتكررة خلال آخر كذا دقيقة
-ALGO_MIN_STREAK = 300                 # تنبيه عند 300 صفقة بنفس الحجم
-ALGO_STRONG_STREAK = 600              # تنبيه قوي عند 600 أو أكثر
-ALGO_MIN_VALUE = float(os.environ.get("ALGO_MIN_VALUE", "25000"))   # أقل قيمة بالدولار لمجموع الصفقات المتكررة (0 = بدون شرط)
-ALGO_SMALL_ONCE_HOURS = 24            # قسم التجزئة العكسية (1$-15$): تنبيه واحد لكل سهم كل كذا ساعة (0 = بدون حد)
-ALGO_ONCE_FILE = "algo_once.txt"      # يحفظ وقت آخر تنبيه لكل سهم عشان ما يعيده لو البوت أعاد التشغيل
-ALGO_REALERT_MIN = 15                 # ما يعيد نفس مستوى التنبيه لنفس السهم والحجم قبل كذا دقيقة
-
-# ---- (6ج) خوارزميات البني ستوك: من 1$ إلى 5$ وقيمتها السوقية 40 مليون وتحت ----
-# نفس منطق القسم (6) بالضبط: صفقات 10 أسهم وأقل بنفس الحجم، تنبيه 300 وقوي 600 خلال 5 دقايق
-# السهم اللي داخل قائمة التجزئة العكسية (6) ما يتكرر هنا
-ALGO_PENNY = False   # مطفي (True = يرجع)
-ALGO_PENNY_ONCE_HOURS = 24            # تنبيه واحد بس لكل سهم، وبعدها يسكت عنه كذا ساعة (0 = بدون حد)
-ALGO_PENNY_MIN_PRICE = 1
-ALGO_PENNY_MAX_PRICE = 5
-ALGO_PENNY_MAX_MARKET_CAP = 40_000_000
-ALGO_PENNY_MAX_SYMBOLS = 300          # الأنشط أول
-
-
 # ---- (6ب) خوارزميات الأسهم الكبيرة: صفقات متتالية بنفس الحجم ----
 # أسهم ناسداك اللي قيمتها السوقية مليار دولار وفوق
 # ينبه لما تجي 600 صفقة أو أكثر ورا بعض بنفس الحجم بالضبط، وما بينها ولا صفقة بحجم ثاني
@@ -1017,464 +966,6 @@ def _append_line(path, line):
         pass
 
 
-# ================== (4ج) الشورت صفر اللحظي (الأسهم المتاحة للشورت) ==================
-#   المصدر: ملف Interactive Brokers العام (نفس ChartExchange) يتحدث كل 15 دقيقة
-#   + حجم الشورت اليومي آخر 15 يوم من FINRA
-def _bz_num(x):
-    try:
-        return float(str(x).replace("$", "").replace(",", "").strip())
-    except Exception:
-        return 0.0
-
-
-BZ_EXCHANGE = {}   # الرمز -> البورصة (لرابط ChartExchange)
-
-
-def bz_universe():
-    """البني ستوك: {الرمز: {"price", "cap"}} من سكرينر ناسداك (ناسداك + نيويورك + أميكس)."""
-    out = {}
-    for ex in ("nasdaq", "nyse", "amex"):
-        url = ("https://api.nasdaq.com/api/screener/stocks"
-               f"?tableonly=true&limit=10000&exchange={ex}&download=true")
-        try:
-            r = requests.get(url, headers={**HEADERS, "Accept": "application/json"}, timeout=40)
-            data = r.json().get("data") or {}
-            rows = data.get("rows") or (data.get("table") or {}).get("rows") or []
-            for row in rows:
-                sym = str(row.get("symbol", "")).strip().upper()
-                price, cap = _bz_num(row.get("lastsale")), _bz_num(row.get("marketCap"))
-                price_ok = (price >= BZ_MIN_PRICE if BZ_MIN_PRICE else price > 0) and \
-                           (price <= BZ_MAX_PRICE if BZ_MAX_PRICE else True)
-                if ONE_LIST:
-                    ok = sym in WATCH_SYMBOLS
-                else:
-                    ok = (sym.isalpha() and len(sym) <= 5 and price_ok
-                          and cap >= BZ_MIN_MARKET_CAP and (cap <= BZ_MAX_MARKET_CAP if BZ_MAX_MARKET_CAP else True))
-                if ok:
-                    out[sym] = {"price": price, "cap": cap}
-                    BZ_EXCHANGE[sym] = ex
-        except Exception as e:
-            log(f"الشورت صفر: سكرينر {ex} خطأ: {e}")
-    return out
-
-
-def bz_cx_link(sym):
-    """رابط صفحة السهم في ChartExchange عشان تتأكد بنفسك."""
-    ex = BZ_EXCHANGE.get(sym, "nasdaq")
-    return f"https://chartexchange.com/symbol/{ex}-{sym.lower()}/borrow-fee/"
-
-
-_bz_last_ok = None   # (السيرفر، سلبي؟) اللي نجح آخر مرة — يجربه أول عشان ما يضيع وقت
-
-
-def bz_download_ibkr():
-    """يحمّل ملف IBKR. يبدأ بآخر سيرفر نجح، وبعدها الباقي، ويكتب بالسجل وين وقف بالضبط."""
-    import ftplib
-    import socket
-    global _bz_last_ok
-    errors = []
-    combos = [(h, p) for h in BZ_FTP_HOSTS for p in (True, False)]
-    if _bz_last_ok in combos:
-        combos.remove(_bz_last_ok)
-        combos.insert(0, _bz_last_ok)
-    for host, passive in combos:
-        stage = "الاتصال"
-        buf = io.BytesIO()
-        try:
-            ip = socket.gethostbyname(host)
-            with ftplib.FTP(timeout=BZ_FTP_TIMEOUT) as ftp:
-                ftp.connect(ip, 21)
-                stage = "تسجيل الدخول"
-                ftp.login("shortstock", "")
-                ftp.set_pasv(passive)
-                stage = "تحميل الملف"
-                ftp.retrbinary("RETR usa.txt", buf.write)
-            text = buf.getvalue().decode("utf-8", errors="ignore")
-            if text.strip():
-                _bz_last_ok = (host, passive)
-                if errors:
-                    log(f"الشورت صفر: نجح التحميل من {host} ({'سلبي' if passive else 'نشط'}) "
-                        f"بعد: {' | '.join(errors)}")
-                return text
-            errors.append(f"{host}: الملف فاضي")
-        except Exception as e:
-            errors.append(f"{host} {'سلبي' if passive else 'نشط'} وقف عند {stage}: {e}")
-    raise RuntimeError("ما قدرت أحمل ملف IBKR — " + " | ".join(errors))
-
-
-def bz_parse_ibkr(text):
-    """{الرمز: {"available": عدد، "fee": رسوم %}}"""
-    out, cols = {}, []
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        if line.startswith("#SYM"):
-            cols = [c.strip().lstrip("#").upper() for c in line.split("|")]
-            continue
-        if line.startswith("#") or not cols:
-            continue
-        row = dict(zip(cols, line.split("|")))
-        sym = row.get("SYM", "").strip().upper()
-        raw = row.get("AVAILABLE", "").strip().replace(",", "").lstrip(">")
-        try:
-            avail = int(float(raw))
-        except ValueError:
-            continue
-        try:
-            fee = float(row.get("FEERATE", "") or "nan")
-        except ValueError:
-            fee = float("nan")
-        if sym:
-            out[sym] = {"available": avail, "fee": fee}
-    return out
-
-
-_bz_finra = {}
-
-
-def _bz_finra_day(day):
-    if day in _bz_finra:
-        return _bz_finra[day]
-    try:
-        r = requests.get(f"https://cdn.finra.org/equity/regsho/daily/CNMSshvol{day}.txt",
-                         headers=HEADERS, timeout=30)
-        if r.status_code != 200:
-            return None
-    except Exception:
-        return None
-    rows = {}
-    for line in r.text.splitlines()[1:]:
-        p = line.split("|")
-        if len(p) >= 5:
-            try:
-                rows[p[1].strip().upper()] = (float(p[2]), float(p[4]))
-            except ValueError:
-                pass
-    _bz_finra[day] = rows
-    return rows
-
-
-def bz_short_history_txt(sym):
-    out, d, tries = [], datetime.now(ZoneInfo(NY)).date(), 0
-    while len(out) < BZ_SHORT_DAYS and tries < BZ_SHORT_DAYS * 2 + 10:
-        tries += 1
-        if d.weekday() < 5:
-            rows = _bz_finra_day(d.strftime("%Y%m%d"))
-            if rows is not None and sym in rows:
-                sv, tv = rows[sym]
-                out.append(f"{d:%m-%d}: {sv:,.0f} من {tv:,.0f} ({(sv / tv * 100 if tv else 0):.0f}%)")
-        d -= timedelta(days=1)
-    for k in sorted(_bz_finra)[:-(BZ_SHORT_DAYS * 2 + 10)]:
-        _bz_finra.pop(k, None)
-    if not out:
-        return "📊 حجم الشورت آخر 15 يوم: ما فيه بيانات"
-    return f"📊 حجم الشورت آخر {len(out)} يوم (FINRA):\n" + "\n".join(out)
-
-
-def _bz_out(state, kind, text, sym=None):
-    """يرسل التنبيه فوراً، أو يحطه بالطابور لو BZ_SPREAD_24H (عشان تنقسم على 24 ساعة)."""
-    if not BZ_SPREAD_24H:
-        send_telegram(text, sym=sym)
-        return
-    q = state.get("_queue")
-    if not isinstance(q, list):
-        q = state["_queue"] = []
-    q.append({"k": kind, "t": text, "s": sym, "at": datetime.now(ZoneInfo(LOCAL_TZ)).isoformat()})
-
-
-def bz_dispatch(state):
-    """يرسل تنبيه واحد من الطابور كل (24 ساعة ÷ BZ_MAX_PER_DAY). اللي عمره أكثر من 24 ساعة ينشال."""
-    q = state.get("_queue")
-    if not BZ_SPREAD_24H or not isinstance(q, list) or not q:
-        return
-    now = datetime.now(ZoneInfo(LOCAL_TZ))
-    q[:] = [x for x in q if now - datetime.fromisoformat(x["at"]) < timedelta(hours=24)]
-    if not BZ_ZERO_ALERTS:   # يشيل تنبيهات الشورت صفر اللي كانت بالطابور قبل الإطفاء
-        q[:] = [x for x in q if not str(x.get("t", "")).startswith("🚫")]
-    gap = timedelta(minutes=24 * 60 / max(BZ_MAX_PER_DAY or 30, 1))
-    last = state.get("_last_send")
-    if not q or (last and now - datetime.fromisoformat(last) < gap):
-        _bz_save_state(state)
-        return
-    x = q.pop(0)
-    send_telegram(x["t"], sym=x["s"])
-    state["_last_send"] = now.isoformat()
-    _bz_save_state(state)
-    log(f"الشورت صفر: انرسل تنبيه من الطابور ({x['s']}) — باقي {len(q)}")
-
-
-def _bz_load_state():
-    try:
-        with open(BZ_STATE_FILE, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return {}
-
-
-def _bz_save_state(state):
-    try:
-        with open(BZ_STATE_FILE, "w", encoding="utf-8") as f:
-            json.dump(state, f)
-    except Exception as e:
-        log(f"الشورت صفر: ما قدرت أحفظ الحالة: {e}")
-
-
-_bz_last_hash = None   # بصمة آخر ملف IBKR — لو ما تغير ما يعيد الفحص
-
-
-def bz_check(state, first_run, universe):
-    """يرجّع True لو الملف جديد وانفحص، False لو نفس الملف السابق."""
-    global _bz_last_hash
-    text = bz_download_ibkr()
-    h = hash(text)
-    if h == _bz_last_hash and not first_run:
-        return False          # IBKR ما حدّث الملف للحين
-    _bz_last_hash = h
-    data = bz_parse_ibkr(text)
-    if not data:
-        log("الشورت صفر: ملف IBKR فاضي أو صيغته تغيرت")
-        return True
-    now = datetime.now(ZoneInfo(LOCAL_TZ))
-    fee_txt = lambda f: "غير معروف" if f != f else f"{f:.2f}%"
-    zero_now = alerts = 0
-    cool = state.get("_cool")
-    if not isinstance(cool, dict):
-        cool = state["_cool"] = {}
-
-    daily = state.get("_daily")
-    today_s = now.strftime("%Y-%m-%d")
-    if not isinstance(daily, dict) or daily.get("day") != today_s:
-        daily = state["_daily"] = {"day": today_s, "n": 0}
-
-    def cooled(kind, sym):
-        """True = مسموح ينبه: ما نبه على هالسهم خلال BZ_COOLDOWN_DAYS، وما وصل حد اليوم BZ_MAX_PER_DAY."""
-        if BZ_MAX_PER_DAY and daily["n"] >= BZ_MAX_PER_DAY:
-            return False
-        key = f"{kind}:{sym}"
-        last = cool.get(key)
-        if BZ_COOLDOWN_DAYS and last and now - datetime.fromisoformat(last) < timedelta(days=BZ_COOLDOWN_DAYS):
-            return False
-        cool[key] = now.isoformat()
-        daily["n"] += 1
-        return True
-
-    for k in [k for k, v in cool.items() if now - datetime.fromisoformat(v) >= timedelta(days=max(BZ_COOLDOWN_DAYS, 1))]:
-        del cool[k]
-    zlog = state.get("_zero_log")
-    if not isinstance(zlog, dict):
-        zlog = state["_zero_log"] = {}
-    for k in [k for k, v in zlog.items() if now - datetime.fromisoformat(v) >= timedelta(days=30)]:
-        del zlog[k]
-    hist = state.get("_hist")              # {الرمز: {اليوم: أعلى متاح باليوم}} لآخر BZ_DROP_DAYS يوم
-    if not isinstance(hist, dict):
-        hist = state["_hist"] = {}
-    cutoff = (now - timedelta(days=BZ_DROP_DAYS)).strftime("%Y-%m-%d")
-    for s_ in list(hist):
-        h_ = {d: v for d, v in hist[s_].items() if d >= cutoff}
-        if h_:
-            hist[s_] = h_
-        else:
-            del hist[s_]
-    for sym, u in universe.items():
-        info = data.get(sym)
-        prev = state.get(sym)
-        if info is None:
-            # IBKR يشيل السهم من الملف لما يخلص المتاح = صفر (نفس ملاحظة ChartExchange)
-            if not isinstance(prev, (int, float)) or prev <= 0:
-                continue
-            info = {"available": 0, "fee": float("nan")}
-        avail = info["available"]
-        zero_now += avail == 0
-        if prev is not None and not first_run and prev > 0 and avail == 0:
-            zlog[sym] = now.isoformat()          # سجل الشورت صفر للقائمة الأسبوعية
-        elif avail > 0:
-            zlog.pop(sym, None)
-        if prev is not None and not first_run:
-            if BZ_ZERO_ALERTS and prev > 0 and avail == 0 and cooled("zero", sym):
-                _bz_out(state, "main",
-                    f"🚫 الشورت صفر - ${sym}\n"
-                    f"السعر: {u['price']:.2f}$\n"
-                    f"القيمة السوقية: {u['cap'] / 1e6:.1f} مليون$\n"
-                    f"الأسهم المتاحة للشورت: 0 (كانت {prev:,})\n"
-                    f"رسوم الاستلاف: {fee_txt(info['fee'])}\n"
-                    f"الوقت: {now:%Y-%m-%d %H:%M} (توقيتك)\n"
-                    f"المصدر: Interactive Brokers (نفس ChartExchange)\n"
-                    f"{bz_cx_link(sym)}\n\n"
-                    f"{bz_short_history_txt(sym)}", sym=sym)
-                alerts += 1
-                time.sleep(0.5)
-        # ---- (4ج-2) نزول الشورت المتاح عن أعلى رقم بالشهر ----
-        sh = hist.get(sym) or {}
-        if sh and not first_run and BZ_DROP_ALERTS and avail > 0:
-            top_day, top = max(sh.items(), key=lambda x: x[1])
-            drop = (1 - avail / top) * 100 if top else 0
-            was_above = prev is None or prev >= top * (1 - BZ_DROP_PCT / 100)   # يعني توه نزل تحت الحد
-            if top >= BZ_DROP_MIN_HIGH and drop > BZ_DROP_PCT and was_above and cooled("drop", sym):
-                _bz_out(state, "main",
-                    f"📉 نزول الشورت المتاح - ${sym}\n"
-                    f"نزل {drop:.0f}% من أعلى رقم خلال آخر شهر\n"
-                    f"الأسهم المتاحة للشورت: {avail:,}\n"
-                    f"أعلى رقم بالشهر: {top:,} (يوم {top_day})\n"
-                    f"السعر: {u['price']:.2f}$\n"
-                    f"القيمة السوقية: {u['cap'] / 1e6:.1f} مليون$\n"
-                    f"رسوم الاستلاف: {fee_txt(info['fee'])}\n"
-                    f"الوقت: {now:%Y-%m-%d %H:%M} (توقيتك)\n"
-                    f"المصدر: Interactive Brokers\n"
-                    f"{bz_cx_link(sym)}\n\n"
-                    f"{bz_short_history_txt(sym)}", sym=sym)
-                alerts += 1
-                time.sleep(0.5)
-        if avail > sh.get(today_s, -1):
-            hist.setdefault(sym, {})[today_s] = avail
-        state[sym] = avail
-    _bz_save_state(state)
-    log(f"[{datetime.now():%H:%M}] الشورت صفر: {len(universe)} سهم بني ستوك — "
-        f"صفر حالياً {zero_now} — تنبيهات {alerts}")
-    return True
-
-
-def bz_weekly_zero_list(state, universe, now=None):
-    """أسهم صار الشورت عندها صفر خلال آخر BZ_WEEKLY_DAYS يوم: [(الرمز، وقت الصفر)] — الأحدث أول."""
-    now = now or datetime.now(ZoneInfo(LOCAL_TZ))
-    since = now - timedelta(days=BZ_WEEKLY_DAYS)
-    found = {}
-    for sym, ts in (state.get("_zero_log") or {}).items():
-        t = datetime.fromisoformat(ts)
-        if t >= since and state.get(sym) == 0:
-            found[sym] = t
-    items = [(s, t) for s, t in sorted(found.items(), key=lambda x: x[1], reverse=True) if s in universe]
-    if not BZ_WEEKLY_MAX_RISE or not items:
-        return [(s, t, None) for s, t in items][:BZ_WEEKLY_N]
-    rises = bz_week_rise([s for s, _ in items], since)
-    out = []
-    for s, t in items:
-        r = rises.get(s)
-        if r is not None and r > BZ_WEEKLY_MAX_RISE:
-            continue                      # عطى ارتفاع أكثر من 30% — يستبعد
-        out.append((s, t, r))
-        if len(out) >= BZ_WEEKLY_N:
-            break
-    return out
-
-
-def bz_week_rise(syms, since):
-    """{الرمز: أعلى ارتفاع % خلال الفترة} = (أعلى سعر من بداية الفترة ÷ إغلاق آخر يوم قبلها) - 1."""
-    out = {}
-    try:
-        for sym, df in download_batches(syms, 50, period="1mo", interval="1d"):
-            idx = df.index.tz_localize(None) if df.index.tz is not None else df.index
-            start = pd.Timestamp(since.date())
-            before, during = df[idx < start], df[idx >= start]
-            if before.empty or during.empty:
-                continue
-            base = float(before["Close"].iloc[-1])
-            if base > 0:
-                out[sym] = (float(during["High"].max()) / base - 1) * 100
-    except Exception as e:
-        log(f"الشورت صفر: ما قدرت أحسب الارتفاع الأسبوعي: {e}")
-    return out
-
-
-def bz_weekly_zero_text(state, universe, now=None):
-    now = now or datetime.now(ZoneInfo(LOCAL_TZ))
-    rows = bz_weekly_zero_list(state, universe, now)
-    head = (f"📋 قائمة الشورت صفر الأسبوعية - {now:%Y-%m-%d}\n"
-            f"أسهم صار الشورت عندها صفر خلال آخر {BZ_WEEKLY_DAYS} أيام"
-            + (f" وما ارتفعت أكثر من {BZ_WEEKLY_MAX_RISE}%" if BZ_WEEKLY_MAX_RISE else "") + "\n"
-            "الشورت صفر = ما فيه ولا سهم متاح للاستلاف عشان البيع على المكشوف (المصدر: Interactive Brokers)\n")
-    if not rows:
-        return head + "\nما فيه ولا سهم ينطبق عليه الشرط هالأسبوع."
-    lines = [f"{i}) ${s} - صفر من {t:%m-%d} | السعر {universe[s]['price']:.2f}$"
-             + (f" | أعلى ارتفاع {r:.0f}%" if r is not None else "")
-             + f" | القيمة {universe[s]['cap'] / 1e6:.1f} مليون$"
-             for i, (s, t, r) in enumerate(rows, 1)]
-    return head + f"\n({len(rows)} سهم)\n" + "\n".join(lines)
-
-
-def bz_weekly_zero(state, universe):
-    """كل أحد: يرسل القائمة مرة وحدة بالأسبوع."""
-    if not BZ_WEEKLY_ZERO or not universe:
-        return
-    now = datetime.now(ZoneInfo(LOCAL_TZ))
-    if now.weekday() != BZ_WEEKLY_DAY or now.hour < BZ_WEEKLY_HOUR:
-        return
-    wk = now.strftime("%G-W%V")
-    if state.get("_weekly_zero") == wk:
-        return
-    send_telegram(bz_weekly_zero_text(state, universe, now))
-    state["_weekly_zero"] = wk
-    _bz_save_state(state)
-    log("الشورت صفر: انرسلت القائمة الأسبوعية")
-
-
-BZ_TEST_ID = "1"   # غيّر الرقم لو تبي رسالة تجريبية ثانية بعد الرفع الجاي
-
-
-def bz_send_test_once():
-    """يرسل تنبيه تجريبي مرة وحدة بس (يتذكرها في مجلد /data عشان ما تتكرر مع كل تشغيل)."""
-    if not BZ_ZERO_ALERTS:
-        return
-    folder = os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", ".")
-    marker = os.path.join(folder, "bz_test_sent.txt")
-    try:
-        with open(marker, encoding="utf-8") as f:
-            if f.read().strip() == BZ_TEST_ID:
-                return
-    except Exception:
-        pass
-    now = datetime.now(ZoneInfo(LOCAL_TZ))
-    send_telegram(
-        "🧪 رسالة تجريبية - هذا مو تنبيه حقيقي\n\n"
-        "🚫 الشورت صفر - $NUWE\n"
-        "السعر: 6.46$\n"
-        "الأسهم المتاحة للشورت: 0 (كانت 76)\n"
-        "رسوم الاستلاف: 173.41%\n"
-        f"الوقت: {now:%Y-%m-%d %H:%M} (توقيتك)\n"
-        "المصدر: Interactive Brokers (نفس ChartExchange)\n"
-        f"{bz_cx_link('NUWE')}\n\n"
-        "لو وصلتك هالرسالة، التنبيهات الحقيقية بتوصل لنفس المكان.")
-    try:
-        with open(marker, "w", encoding="utf-8") as f:
-            f.write(BZ_TEST_ID)
-    except Exception as e:
-        log(f"الشورت صفر: ما قدرت أحفظ علامة الرسالة التجريبية: {e}")
-
-
-def bz_run_forever():
-    price_txt = (f"{BZ_MIN_PRICE:g}-{BZ_MAX_PRICE:g}$" if BZ_MAX_PRICE
-                 else f"السعر {BZ_MIN_PRICE:g}$ وفوق" if BZ_MIN_PRICE else "بدون حد سعر")
-    log(f"الشورت صفر: بدأ — {price_txt}، " + (f"قيمة سوقية {BZ_MIN_MARKET_CAP / 1e6:g}-{BZ_MAX_MARKET_CAP / 1e6:g} مليون " if BZ_MAX_MARKET_CAP else "بدون حد للقيمة السوقية ")
-        + 
-        f"— كل {BZ_EVERY_MIN} دقيقة")
-    bz_send_test_once()
-    state = _bz_load_state()
-    first_run = not state      # أول مرة يسجل الوضع بس عشان ما يجيك سيل تنبيهات
-    universe, uni_last = {}, 0.0
-    last_ok, warned = time.time(), False
-    while True:
-        try:
-            if not universe or time.time() - uni_last >= BZ_UNIVERSE_EVERY_MIN * 60:
-                fresh = bz_universe()
-                if fresh:
-                    universe, uni_last = fresh, time.time()
-                    log(f"الشورت صفر: قائمة البني ستوك {len(universe)} سهم")
-            if universe:
-                bz_check(state, first_run, universe)
-                first_run = False
-                bz_dispatch(state)
-                bz_weekly_zero(state, universe)
-                if warned:
-                    send_telegram("✅ تنبيه الشورت صفر رجع يشتغل (ملف IBKR يتحمل طبيعي)")
-                last_ok, warned = time.time(), False
-        except Exception as e:
-            log(f"الشورت صفر: خطأ {e}")
-            if time.time() - last_ok >= BZ_WARN_AFTER_MIN * 60 and not warned:   # ساعة بدون بيانات = يعلمك
-                warned = True
-                send_telegram("⚠️ تنبيه الشورت صفر واقف: ما قدر يحمل ملف IBKR من ساعة.\n"
-                              f"آخر خطأ: {str(e)[:300]}")
-        time.sleep(BZ_EVERY_MIN * 60)
-
-
 # ================== طلبات بيانات ألباكا (تستخدمها سلسلة العقود) ==================
 def _alpaca_data_get(path, params=None):
     r = requests.get("https://data.alpaca.markets" + path, params=params or {}, timeout=20,
@@ -1528,6 +1019,26 @@ def prev_week_ext_levels(df, week_start):
     if pw.empty:
         return None
     lows, highs = pw["Low"].astype(float), pw["High"].astype(float)
+    return {"low": (float(lows.min()), pd.Timestamp(lows.idxmin()).date()),
+            "high": (float(highs.max()), pd.Timestamp(highs.idxmax()).date())}
+
+
+def _month_start(ts):
+    """بداية الشهر (أول يوم 00:00 بتوقيت نيويورك)."""
+    ts = pd.Timestamp(ts)
+    return ts.normalize() - pd.Timedelta(days=ts.day - 1)
+
+
+def prev_month_ext_levels(df, month_start):
+    """قاع وقمة الشهر السابق من شموع 15 دقيقة (بري + ماركت + أفتر، بدون الليلي). أو None لو الشهر ناقص."""
+    prev = _month_start(month_start - pd.Timedelta(days=1))
+    pm = df[(df.index >= prev) & (df.index < month_start)]
+    if pm.empty or pm.index.min() > prev + pd.Timedelta(days=4):   # البيانات ما تغطي الشهر كامل
+        return None
+    pm = pm.between_time("04:00", "19:59")
+    if pm.empty:
+        return None
+    lows, highs = pm["Low"].astype(float), pm["High"].astype(float)
     return {"low": (float(lows.min()), pd.Timestamp(lows.idxmin()).date()),
             "high": (float(highs.max()), pd.Timestamp(highs.idxmax()).date())}
 
@@ -1588,6 +1099,97 @@ def check_pwh_1h(c1h, resistance, week_start, wick_only=False):
             "first_touch": bool(before.empty or before["High"].max() <= resistance)}
 
 
+def _fr_txt(mins):
+    return "ساعة" if mins == 60 else f"{mins // 60} ساعات" if mins > 60 else f"{mins} دقيقة"
+
+
+_SWING_MINS = [15]   # فريم الفحص الحالي (عشان مدة SWING_LOOKBACK_H)
+
+
+def _swing_ref(c, start, sweep_t, sweep_end, side):
+    """طرف الحركة اللي سحبت: (مقاومة) أوطى قاع / (دعم) أعلى قمة، من SWING_LOOKBACK_H قبل شمعة السحب لين نهايتها."""
+    hrs = SWING_LOOKBACK_H.get(_SWING_MINS[0], 8) if isinstance(SWING_LOOKBACK_H, dict) else SWING_LOOKBACK_H
+    lb = max(pd.Timestamp(start), pd.Timestamp(sweep_t) - pd.Timedelta(hours=hrs))
+    leg = c[(c.index >= lb) & (c.index < sweep_end)]
+    if side == "high":
+        return float(leg["Low"].astype(float).min())
+    return float(leg["High"].astype(float).max())
+
+
+def first_sweep_confirm(c, cb, lvl, start, side, wick_only=False, mins=15):
+    """c = شموع فريم القسم (السحب)، cb = شموع فريم الكسر (ساعة للأسبوعي، 15 دقيقة لليومي).
+    أول شمعة سحب من start، والتنبيه على أول شمعة cb تقفل ورا طرف الحركة اللي سحبت:
+      مقاومة (high): إغلاق تحت أوطى قاع الحركة → بوت | دعم (low): إغلاق فوق أعلى قمة الحركة → كول
+    أي إغلاق cb برا المستوى (من start) = يلغي. التنبيه بس لو آخر شمعة cb مقفلة هي أول كسر.
+    يرجع بيانات شمعة السحب + الكسر، أو None."""
+    c = c[c.index >= start]
+    if c.empty or cb is None or cb.empty:
+        return None
+    hi_side = side == "high"
+    win = cb[cb.index >= start]["Close"].astype(float)
+    if (win > lvl).any() if hi_side else (win < lvl).any():
+        return None                                     # قفل برا المستوى = المسار معاكس
+    fn = check_pwh_1h if hi_side else check_pwl_1h
+    _SWING_MINS[0] = mins
+    for si in range(len(c)):                            # أول شمعة سحب
+        r = fn(c.iloc[:si + 1], lvl, start, wick_only=wick_only)
+        if not r:
+            continue
+        ref = _swing_ref(cb, start, c.index[si], r["end"], side)
+        far = r["high"] if hi_side else r["low"]
+        after = cb[cb.index >= r["end"]]
+        for j in range(len(after)):
+            k = after.iloc[j]
+            kh, kl, kc = float(k["High"]), float(k["Low"]), float(k["Close"])
+            far = max(far, kh) if hi_side else min(far, kl)
+            if (kc < ref) if hi_side else (kc > ref):
+                if j != len(after) - 1:
+                    return None                         # الكسر صار قبل (انرسل أو فات وقته)
+                how = (f"شمعة {_fr_txt(mins)} قفلت تحت قاع الحركة اللي سحبت المقاومة ({kc:.2f} < {ref:.2f})"
+                       if hi_side else
+                       f"شمعة {_fr_txt(mins)} قفلت فوق قمة الحركة اللي سحبت الدعم ({kc:.2f} > {ref:.2f})")
+                r = dict(r)
+                r.update({"sweep_start": c.index[si], "start": after.index[j], "end": k["end"],
+                          "confirm_close": kc, "confirm_txt": "✅ التأكيد: " + how, "swing_ref": ref,
+                          "far": far})
+                return r
+        return None
+    return None
+
+
+def _wkdir_key(t, now, d):
+    return f"{t}-wk{d}-{_week_start(pd.Timestamp(now).tz_convert(NY)):%Y%m%d}"
+
+
+def mark_weekly_dir(t, side, now, sent):
+    """يسجل اتجاه السهم الأسبوعي هالأسبوع: side="high" (سحب مقاومة → بوت) = bear | "low" = bull."""
+    d, other = ("bear", "bull") if side == "high" else ("bull", "bear")
+    sent.discard(_wkdir_key(t, now, other))              # آخر تنبيه أسبوعي هو اللي يحكم
+    key = _wkdir_key(t, now, d)
+    if key not in sent:
+        sent.add(key)
+        _append_line(GAP_SENT_FILE, key)
+
+
+def weekly_blocks(t, side, now, sent, ext=None, pw_lv=None):
+    """True = لا ترسل: كول يومي على سهم هابط بالأسبوعي، أو بوت يومي على سهم صاعد بالأسبوعي،
+    إلا لو السحب اليومي وصل لدعم الأسبوع السابق (كول) أو لمقاومته (بوت)."""
+    if not WEEKLY_DIR_BLOCK:
+        return False
+    bear, bull = _wkdir_key(t, now, "bear") in sent, _wkdir_key(t, now, "bull") in sent
+    if bear and bull:                                    # بعد إعادة التشغيل وما نعرف الأخير: ما نوقف شي
+        return False
+    if not ((side == "low" and bear) or (side == "high" and bull)):
+        return False
+    if ext is not None and pw_lv:
+        tol = WEEKLY_LVL_TOL_PCT / 100
+        if side == "low" and ext <= pw_lv["low"][0] * (1 + tol):
+            return False
+        if side == "high" and ext >= pw_lv["high"][0] * (1 - tol):
+            return False
+    return True
+
+
 def _pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة", trade=False,
                  period="الأسبوع السابق", scope="هالأسبوع"):
     t1 = pd.Timestamp(r["start"]).tz_convert(LOCAL_TZ)
@@ -1608,71 +1210,124 @@ def _pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة", trade=Fals
             f"قبلها {r['closes_beyond']} شمعة قفلت {where} {word}" if r["closes_beyond"] else
             f"لمس {word} قبل وما قفل {where}{'ه' if side == 'low' else 'ها'}")
     trade_lines = ""
+    far = r.get("far")
     if trade:
         if side == "low":
             trade_lines = (f"\n📈 الاتجاه المتوقع: كول (صعود)"
-                           f"\n🛑 الوقف: الدعم {lvl:.2f}")
+                           + (f"\n🛑 الوقف: أوطى قاع بعد السحب {far:.2f}" if far is not None
+                              else f"\n🛑 الوقف: الدعم {lvl:.2f}")
+                           + (f"\n❌ إغلاق تحت الدعم {lvl:.2f} يلغي الصعود" if far is not None else ""))
         else:
             trade_lines = (f"\n📉 الاتجاه المتوقع: بوت (هبوط)"
-                           f"\n🛑 الوقف: المقاومة {lvl:.2f}")
+                           + (f"\n🛑 الوقف: أعلى قمة بعد السحب {far:.2f}" if far is not None
+                              else f"\n🛑 الوقف: المقاومة {lvl:.2f}")
+                           + (f"\n❌ إغلاق فوق المقاومة {lvl:.2f} يلغي الهبوط" if far is not None else ""))
+    conf = ""
+    if r.get("sweep_start") is not None:
+        t0 = pd.Timestamp(r["sweep_start"]).tz_convert(LOCAL_TZ)
+        conf = f"\n{r['confirm_txt']}\nشمعة السحب (أول سحب): {t0:%Y-%m-%d %H:%M} (توقيتك)"
     return (f"{head}\nالسهم: ${t}\n{lvl_line}\n{wick}\n{close}\n{note}"
-            f"{trade_lines}\n"
-            f"وقت الشمعة: {t1:%Y-%m-%d %H:%M} (توقيتك)")
+            f"{trade_lines}{conf}\n"
+            f"{'وقت الكسر' if conf else 'وقت الشمعة'}: {t1:%Y-%m-%d %H:%M} (توقيتك)")
 
 
 def scan_pwl_4h(symbols, sent):
-    """(1ك-2) فريم 4 ساعات: سحب الدعم (ENABLE_PWL_4H) والمقاومة (ENABLE_PWH_4H) — تنبيه واحد لكل جهة بالأسبوع."""
+    """سحب سيولة المستويات السابقة (قائمة المراقبة):
+    (1ش) الشهر السابق - فريم 4 ساعات | (1ك-2) الأسبوع السابق - فريم ساعة | (1ي) اليوم السابق - فريم 15 دقيقة
+    SWEEP_FIRST: أول سحب + كسر بإغلاق على نفس الفريم ورا طرف الحركة اللي سحبت، والإغلاق برا المستوى يلغي.
+    (SWEEP_FIRST = False: مثل قبل، الأسبوعي 4 ساعات واليومي ساعة، والتنبيه على شمعة السحب نفسها)"""
     now = pd.Timestamp.now(tz=NY)
     wk0 = _week_start(now)
+    mo0 = _month_start(now)
     checks4h = []
     if ENABLE_PWL_4H or ENABLE_WKOPT:
         checks4h.append(("low", "pwl4h", check_pwl_1h, ENABLE_PWL_4H))
     if ENABLE_PWH_4H or ENABLE_WKOPT:
         checks4h.append(("high", "pwh4h", check_pwh_1h, ENABLE_PWH_4H))
-    # (1ي) اليوم السابق - فريم ساعة
+    # (1ي) اليوم السابق
     checks1h = [x for x in (("low", "pdl1h", check_pwl_1h, ENABLE_PDL_1H),
                             ("high", "pdh1h", check_pwh_1h, ENABLE_PDH_1H)) if x[3]]
-    if not checks4h and not checks1h:
+    # (1ش) الشهر السابق
+    checksm = [x for x in (("low", "pml4h", ENABLE_PML_4H), ("high", "pmh4h", ENABLE_PMH_4H)) if x[2]] \
+        if SWEEP_FIRST else []
+    if not checks4h and not checks1h and not checksm:
         return
     today = now.date()
     day0 = now.normalize()                          # بداية اليوم (نيويورك)
+    wk_frame = SWEEP_WEEKLY_MIN if SWEEP_FIRST else 240
+    d_frame = SWEEP_DAILY_MIN if SWEEP_FIRST else 60
     hits = 0
-    for t, df in download_batches(symbols, 100, period="15d", interval=f"{GAP_BASE_MIN}m",
-                                  prepost=True):   # 15 يوم عشان الأسبوع السابق كامل + بري وأفتر
+    # 60 يوم (حد ياهو لشموع 15 دقيقة) عشان الشهر السابق كامل + بري وأفتر
+    for t, df in download_batches(symbols, 100, period="60d" if checksm else "15d",
+                                  interval=f"{GAP_BASE_MIN}m", prepost=True):
         try:
             df = to_ny(df)[OHLC]
             if df.empty:
                 continue
-            # ---- (1ي) سحب دعم/مقاومة اليوم السابق - فريم ساعة ----
-            lvd = prev_day_ext_levels(df, today) if checks1h else None
-            if lvd:
-                c1h = only_closed(to_frame(df, 60, overnight=False), df.index.max(), now)
-                for side, tag, fn, _ in checks1h:
-                    lvl, lvl_day = lvd[side]
-                    r = fn(c1h, lvl, day0, wick_only=PD1H_WICK_ONLY)
+            frames = {}
+
+            def fr(m):
+                if m not in frames:
+                    frames[m] = only_closed(to_frame(df, m, overnight=False), df.index.max(), now)
+                return frames[m]
+            lv4 = prev_week_ext_levels(df, wk0)
+
+            # ---- (1ش) سحب قمة/قاع الشهر السابق - فريم 4 ساعات ----
+            lvm = prev_month_ext_levels(df, mo0) if checksm else None
+            if lvm:
+                cm = fr(SWEEP_MONTHLY_MIN)
+                for side, tag, _ in checksm:
+                    lvl, lvl_day = lvm[side]
+                    r = first_sweep_confirm(cm, cm, lvl, mo0, side, PW4H_WICK_ONLY, SWEEP_MONTHLY_MIN)
                     if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > PWL_MAX_ALERT_DELAY_MIN:
                         continue
-                    key = f"{t}-{tag}-{today:%Y%m%d}"     # تنبيه واحد لكل سهم باليوم لكل جهة
+                    key = f"{t}-{tag}-{mo0:%Y%m}"         # تنبيه واحد لكل سهم بالشهر لكل جهة
                     if key in sent:
                         continue
                     sent.add(key)
                     _append_line(GAP_SENT_FILE, key)
                     hits += 1
-                    send_telegram(with_gamma(_pwl_message(t, side, lvl, lvl_day, r, frame="فريم ساعة",
+                    send_telegram(with_gamma(_pwl_message(t, side, lvl, lvl_day, r,
+                                                          frame=f"فريم {_fr_txt(SWEEP_MONTHLY_MIN)}", trade=True,
+                                                          period="الشهر السابق", scope="هالشهر"),
+                                             t, r["close"]), kind="sweep", sym=t)
+
+            # ---- (1ي) سحب دعم/مقاومة اليوم السابق - فريم 15 دقيقة ----
+            lvd = prev_day_ext_levels(df, today) if checks1h else None
+            if lvd:
+                cd = fr(d_frame)
+                for side, tag, fn, _ in checks1h:
+                    lvl, lvl_day = lvd[side]
+                    if SWEEP_FIRST:                       # أول سحب + كسر بإغلاق 15 دقيقة
+                        r = first_sweep_confirm(cd, cd, lvl, day0, side, PD1H_WICK_ONLY, d_frame)
+                    else:
+                        r = fn(cd, lvl, day0, wick_only=PD1H_WICK_ONLY)
+                    if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > PWL_MAX_ALERT_DELAY_MIN:
+                        continue
+                    key = f"{t}-{tag}-{today:%Y%m%d}"     # تنبيه واحد لكل سهم باليوم لكل جهة
+                    if key in sent:
+                        continue
+                    if weekly_blocks(t, side, now, sent, r.get("far"), lv4):   # عكس اتجاه الأسبوعي
+                        log(f"سحب اليوم السابق: {t}: {'بوت' if side == 'high' else 'كول'} عكس الأسبوعي — ما ينرسل")
+                        continue
+                    sent.add(key)
+                    _append_line(GAP_SENT_FILE, key)
+                    hits += 1
+                    send_telegram(with_gamma(_pwl_message(t, side, lvl, lvl_day, r, frame=f"فريم {_fr_txt(d_frame)}",
                                                           trade=True, period="اليوم السابق", scope="اليوم"),
                                              t, r["close"]), kind="sweep", sym=t)
-            if not checks4h:
+
+            # ---- (1ك-2) سحب دعم/مقاومة الأسبوع السابق - فريم ساعة ----
+            if not checks4h or not lv4:
                 continue
-            # مستويات الأسبوع السابق من البري + الماركت + الأفتر (بدون الليلي)
-            lv4 = prev_week_ext_levels(df, wk0)
-            if not lv4:
-                continue
-            # overnight=False: شموع 4-8، 8-12، 12-4، 4-8 (بري + ماركت + أفتر) بدون الليلي
-            c4h = only_closed(to_frame(df, 240, overnight=False), df.index.max(), now)
+            cw = fr(wk_frame)
             wk_key = f"{t}-wkopt-{wk0:%Y%m%d}"     # (12) تنبيه واحد لكل سهم بالأسبوع
             for side, tag, fn, old_on in checks4h:
                 lvl, lvl_day = lv4[side]
-                r = fn(c4h, lvl, wk0, wick_only=PW4H_WICK_ONLY)
+                if SWEEP_FIRST:                           # أول سحب + كسر بإغلاق ساعة
+                    r = first_sweep_confirm(cw, cw, lvl, wk0, side, PW4H_WICK_ONLY, wk_frame)
+                else:
+                    r = fn(cw, lvl, wk0, wick_only=PW4H_WICK_ONLY)
                 if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > PWL_MAX_ALERT_DELAY_MIN:
                     continue
                 # ---- (12) الأسهم من 100$ إلى 350$: تنبيه واحد بالأسبوع + العقد ----
@@ -1693,20 +1348,22 @@ def scan_pwl_4h(symbols, sent):
                     hits += 1
                     send_telegram(with_gamma(wkopt_message(t, side, lvl, lvl_day, r, opt), t, r["close"]),
                                   kind="sweep", sym=t)
+                    mark_weekly_dir(t, side, now, sent)     # الأسبوعي يحكم اتجاه اليومي
                     break
                 key = f"{t}-{tag}-{wk0:%Y%m%d}"
                 if old_on and key not in sent:
                     sent.add(key)
                     _append_line(GAP_SENT_FILE, key)
                     hits += 1
-                    send_telegram(with_gamma(_pwl_message(t, side, lvl, lvl_day, r, frame="فريم 4 ساعات",
+                    send_telegram(with_gamma(_pwl_message(t, side, lvl, lvl_day, r, frame=f"فريم {_fr_txt(wk_frame)}",
                                                           trade=True), t, r["close"]),
                                   kind="sweep", sym=t)
+                    mark_weekly_dir(t, side, now, sent)     # الأسبوعي يحكم اتجاه اليومي
         except Exception as e:
-            log(f"سحب دعم/مقاومة الأسبوع السابق: {t}: خطأ - {e}")
+            log(f"سحب دعم/مقاومة السابق: {t}: خطأ - {e}")
     free_memory()
     if hits:
-        log(f"[{datetime.now():%H:%M}] سحب دعم/مقاومة اليوم السابق (ساعة) + الأسبوع السابق (4 ساعات): {hits} تنبيه")
+        log(f"[{datetime.now():%H:%M}] سحب السيولة (شهري 4 ساعات + أسبوعي ساعة + يومي 15 دقيقة): {hits} تنبيه")
 
 
 # ================== (1ي-2) قائمة سحب قمة أمس وقاع أمس - إغلاق يومي ==================
@@ -3409,60 +3066,6 @@ def fetch_alpaca_trades(symbols, start, end=None):
     return out
 
 
-class AlgoDetector:
-    """يعد الصفقات الصغيرة اللي بنفس الحجم بالضبط خلال آخر ALGO_WINDOW_MIN دقيقة لكل سهم.
-    ويقدّر الشراء/البيع من اتجاه السعر: صفقة أعلى من اللي قبلها = شراء، أقل = بيع (تقريبي)."""
-    def __init__(self):
-        self.win = {}         # (الرمز، الحجم) -> deque[(الوقت، السعر، الجهة)]
-        self.seen = {}
-        self.last_px = {}
-        self.last_side = {}
-        self.alerted = {}
-
-    def add(self, sym, trade):
-        tid = trade.get("i")
-        seen = self.seen.setdefault(sym, deque(maxlen=50000))
-        if tid is not None:
-            if tid in seen:
-                return None
-            seen.append(tid)
-        size = float(trade.get("s") or 0)
-        price = float(trade.get("p") or 0)
-        if size <= 0 or price <= 0:
-            return None
-        prev = self.last_px.get(sym)
-        side = self.last_side.get(sym, 0)
-        if prev is not None and price != prev:
-            side = 1 if price > prev else -1          # نفس السعر = نفس جهة اللي قبلها
-        self.last_px[sym], self.last_side[sym] = price, side
-        if size > ALGO_MAX_SIZE:
-            return None
-        ts = pd.Timestamp(trade["t"])
-        q = self.win.setdefault((sym, size), deque())
-        q.append((ts, price, side))
-        cutoff = ts - pd.Timedelta(minutes=ALGO_WINDOW_MIN)
-        while q and q[0][0] < cutoff:
-            q.popleft()
-        n = len(q)
-        level = ("strong" if n >= ALGO_STRONG_STREAK else
-                 "normal" if n >= ALGO_MIN_STREAK else None)
-        if level is None:
-            return None
-        if ALGO_MIN_VALUE and sum(x[1] for x in q) * size < ALGO_MIN_VALUE:
-            return None                                # المبلغ صغير: مو أمر كبير متقطع
-        k = (sym, size, level)
-        last = self.alerted.get(k)
-        if last is not None and ts - last < pd.Timedelta(minutes=ALGO_REALERT_MIN):
-            return None
-        self.alerted[k] = ts
-        prices = [x[1] for x in q]
-        buys = sum(1 for x in q if x[2] > 0)
-        sells = sum(1 for x in q if x[2] < 0)
-        return {"size": size, "count": n, "first_t": q[0][0], "last_t": ts,
-                "low": min(prices), "high": max(prices), "last": price,
-                "buys": buys, "sells": sells, "level": level}
-
-
 def _side_lines(b, s_, total, size):
     """الشراء والبيع مع بعض (تقدير من اتجاه السعر: صفقة أعلى من اللي قبلها = شراء، أقل = بيع)."""
     pct = lambda x: f"{x / total * 100:.0f}%" if total else "0%"
@@ -3470,42 +3073,6 @@ def _side_lines(b, s_, total, size):
     return (f"🟢 شراء: {b:,} صفقة ({pct(b)}) = {b * size:,.0f} سهم\n"
             f"🔴 بيع: {s_:,} صفقة ({pct(s_)}) = {s_ * size:,.0f} سهم\n"
             + (f"⚪ بدون اتجاه: {n:,} صفقة\n" if n else ""))
-
-
-def _algo_message(sym, a, cap=None, section="", note=""):
-    strength = "🔥 قوي" if a["level"] == "strong" else "⚡ رصد"
-    mins = max((a["last_t"] - a["first_t"]).total_seconds() / 60, 0.1)
-    b, s_, total = a["buys"], a["sells"], a["count"]
-    return (f"🤖 خوارزمية تقطيع محتملة — {strength}\n"
-            + (f"القسم: {section}\n" if section else "")
-            + f"السهم: ${sym}\n"
-            f"السعر: ${a['last']:.4g} (من {a['low']:.4g} إلى {a['high']:.4g})\n"
-            f"الحجم المتكرر: {a['size']:g} سهم\n"
-            f"التكرار: {total} صفقة خلال {mins:.1f} دقيقة\n"
-            + _side_lines(b, s_, total, a["size"])
-            + (f"القيمة السوقية: {_cap_txt(cap)}\n" if cap else "")
-            + (f"{note}\n" if note else "")
-            + f"المصدر: {ALGO_FEED.upper()} عبر Alpaca"
-            + (f" (متأخر {ALGO_DELAY_MIN - 1} دقيقة)" if ALGO_DELAY_MIN else "") + "\n"
-            f"وقت آخر صفقة: {a['last_t'].tz_convert(LOCAL_TZ):%H:%M:%S} (توقيتك)")
-
-
-FLOAT_CACHE_SEC = 6 * 60 * 60    # تحديث بيانات الفلوت كل 6 ساعات (يستخدمها ماسح السيولة)
-_algo_float_cache = {}
-
-
-def get_algo_float(sym):
-    now = time.time(); old = _algo_float_cache.get(sym)
-    if old and now - old[0] < FLOAT_CACHE_SEC:
-        return old[1]
-    try:
-        import yfinance as yf
-        info = yf.Ticker(sym).info or {}; val = info.get("floatShares")
-        val = float(val) if val is not None else None
-    except Exception:
-        val = None
-    _algo_float_cache[sym] = (now, val)
-    return val
 
 
 def _cap_txt(cap):
@@ -3526,81 +3093,6 @@ def _nasdaq_rows():
             out.append((sym, _to_number(row.get("marketCap")), _to_number(row.get("volume")),
                         _to_number(row.get("lastsale"))))
     return out
-
-
-RSPLIT_ALGO_SYMS = set()   # أسهم قسم التجزئة العكسية (عشان قسم البني ستوك ما يكررها)
-
-
-def _recent_rsplits(syms, days):
-    """{الرمز: (تاريخ آخر تجزئة عكسية، النسبة)} للي سوت تجزئة عكسية خلال آخر days يوم."""
-    since = pd.Timestamp.now(tz=NY).date() - pd.Timedelta(days=days)
-    out = {}
-    for t, df in download_batches(sorted(syms), UNIVERSE_BATCH, period="6mo", interval="1d",
-                                  prepost=False, actions=True):
-        try:
-            if "Stock Splits" not in df:
-                continue
-            sp = df["Stock Splits"].fillna(0)
-            rev = sp[(sp > 0) & (sp < 1)]
-            rev = [(pd.Timestamp(i).date(), float(r)) for i, r in rev.items()
-                   if pd.Timestamp(i).date() >= since]
-            if rev:
-                out[t] = rev[-1]
-        except Exception:
-            continue
-    free_memory()
-    return out
-
-
-def _price_universe(min_px, max_px, max_cap, max_n):
-    """أسهم ناسداك داخل نطاق السعر (وتحت حد القيمة السوقية لو فيه)، الأنشط أول.
-    يرجع [(الرمز، القيمة السوقية)]."""
-    picks = []
-    for sym, cap, vol, px in _nasdaq_rows():
-        if not (min_px <= px <= max_px) or vol < ALGO_MIN_DAY_VOLUME:
-            continue
-        if max_cap and not (0 < cap <= max_cap):
-            continue
-        picks.append((vol, sym, cap))
-    picks.sort(reverse=True)
-    return [(sym, cap) for _, sym, cap in picks[:max_n]]
-
-
-def get_microcaps():
-    """قسم (6): 1$-15$ وسوت تجزئة عكسية آخر 3 شهور. يرجع {الرمز: (القيمة السوقية، ملاحظة)}."""
-    global RSPLIT_ALGO_SYMS
-    if ONE_LIST:
-        return {sym: (None, "") for sym in stocks_only(WATCH_SYMBOLS)}
-    try:
-        base = _price_universe(ALGO_MIN_PRICE, ALGO_MAX_PRICE, ALGO_MAX_MARKET_CAP, 100_000)
-        if not ALGO_RSPLIT_DAYS:
-            return {sym: (cap, "") for sym, cap in base[:ALGO_MAX_SYMBOLS]}
-        log(f"كشف الخوارزميات: أدور التجزئات العكسية بين {len(base)} سهم سعرها "
-            f"{ALGO_MIN_PRICE:g}$-{ALGO_MAX_PRICE:g}$ ...")
-        rs = _recent_rsplits([sym for sym, _ in base], ALGO_RSPLIT_DAYS)
-        out = {}
-        for sym, cap in base:                         # base مرتبة بالأنشط
-            if sym in rs and len(out) < ALGO_MAX_SYMBOLS:
-                d, ratio = rs[sym]
-                out[sym] = (cap, f"تجزئة عكسية: {d:%Y-%m-%d} (كل {1 / ratio:g} أسهم = سهم)")
-        RSPLIT_ALGO_SYMS = set(out)
-        return out
-    except Exception as e:
-        log("كشف الخوارزميات: ما قدرت أجيب قائمة الأسهم -", e)
-        return {}
-
-
-def get_pennies():
-    """قسم (6ج): 1$-5$ وقيمتها 40 مليون وتحت. يرجع {الرمز: (القيمة السوقية، ملاحظة)}."""
-    if ONE_LIST:
-        return {}          # نفس منطق (6) بالضبط، فلو اشتغل على نفس القائمة بيكرر التنبيهات
-    try:
-        return {sym: (cap, "") for sym, cap in _price_universe(
-            ALGO_PENNY_MIN_PRICE, ALGO_PENNY_MAX_PRICE, ALGO_PENNY_MAX_MARKET_CAP,
-            ALGO_PENNY_MAX_SYMBOLS)}
-    except Exception as e:
-        log("البني ستوك: ما قدرت أجيب قائمة الأسهم -", e)
-        return {}
 
 
 # ================== (6ب) خوارزميات الأسهم الكبيرة + (6د) الآيس بيرغ ==================
@@ -3816,134 +3308,16 @@ def algo_big_loop():
         time.sleep(ALGO_BIG_POLL_SEC)
 
 
-def _once_load(tag):
-    """آخر تنبيه لكل سهم في هالقسم: {الرمز: الوقت}."""
-    out = {}
-    for line in _load_set(ALGO_ONCE_FILE):
-        try:
-            t, sym, ts = line.split("|")
-            if t == tag:
-                ts = pd.Timestamp(ts)
-                out[sym] = max(ts, out.get(sym, ts))
-        except Exception:
-            continue
-    return out
-
-
-def algo_loop(name, section, get_universe, fixed=None, exclude=None, once_hours=0,
-              det_cls=None, msg_fn=None):
-    """يشتغل بخيط لحاله في الخلفية، عشان ما يتأخر بسبب الفحوصات الثانية الطويلة.
-    get_universe يرجع {الرمز: (القيمة السوقية، ملاحظة)} - تتجدد مرة باليوم.
-    exclude = دالة ترجع أسهم ما نراقبها هنا (موجودة بقسم ثاني).
-    once_hours = تنبيه واحد بس لكل سهم، وبعدها يسكت عنه كذا ساعة (0 = بدون حد)."""
-    det = (det_cls or AlgoDetector)()
-    msg_fn = msg_fn or _algo_message
-    once_tag = section
-    once_last = _once_load(once_tag) if once_hours else {}
-    last_end = None
-    was_on = None
-    caps, caps_day = {}, None
-    while True:
-        try:
-            now = pd.Timestamp.now(tz="UTC")
-            end = now - pd.Timedelta(minutes=ALGO_DELAY_MIN)
-            on = trading_hours(end.tz_convert(NY))
-            if on != was_on:
-                log(f"{name}: " + ("بدأ المراقبة" if on else "السوق مسكر، أنتظر"))
-                was_on = on
-            if not on:
-                last_end = None
-                time.sleep(60)
-                continue
-            today = pd.Timestamp.now(tz=NY).date()
-            if caps_day != today or not caps:
-                caps = {s_: (None, "") for s_ in fixed} if fixed else get_universe()
-                caps_day = today
-                log(f"{name}: ألباكا ({ALGO_FEED}"
-                    + (f"، متأخر {ALGO_DELAY_MIN - 1} دقيقة" if ALGO_DELAY_MIN else "، لحظي")
-                    + f") - يراقب {len(caps)} سهم ({section}): "
-                    + ", ".join(list(caps)[:30]) + (" ..." if len(caps) > 30 else ""))
-                if not caps:
-                    time.sleep(600)                   # ما لقى أسهم، يعيد المحاولة بعد 10 دقايق
-                    caps_day = None
-                    continue
-            skip = exclude() if exclude else set()
-            syms = [x for x in caps if x not in skip]
-            if not syms:
-                time.sleep(300)
-                continue
-            # نرجع شوي لورا عشان الصفقات المتأخرة، والتكرار ينشال بأرقام الصفقات
-            start = (last_end or end - pd.Timedelta(seconds=60)) - pd.Timedelta(seconds=5)
-            got = None
-            for i in range(0, len(syms), 30):
-                part = fetch_alpaca_trades(syms[i:i + 30], start, end)
-                if part is not None:
-                    got = got or {}
-                    got.update(part)
-            if got is not None:
-                last_end = end
-                for sym, trades in got.items():
-                    for tr in sorted(trades, key=lambda x: x.get("t", "")):
-                        res = det.add(sym, tr)
-                        if res:
-                            if once_hours:
-                                now_utc = pd.Timestamp.now(tz="UTC")
-                                prev = once_last.get(sym)
-                                if prev is not None and now_utc - prev < pd.Timedelta(hours=once_hours):
-                                    continue        # جاه تنبيه خلال آخر 24 ساعة، يسكت
-                                once_last[sym] = now_utc
-                                _append_line(ALGO_ONCE_FILE, f"{once_tag}|{sym}|{now_utc.isoformat()}")
-                            cap, note = caps.get(sym, (None, ""))
-                            send_telegram(msg_fn(sym, res, cap, section, note), kind="algo", sym=sym)
-        except Exception as e:
-            log(f"{name}: خطأ -", e)
-        time.sleep(ALGO_POLL_SEC)
-
-
 def start_algo_thread():
     if not ENABLE_ALGO:
         log("كشف الخوارزميات: مطفي (حط ALPACAAPIKEY و ALPACASECRETKEY في Railway عشان يشتغل)")
         return
-    if ALGO_SMALL:
-        sec = (f"{ALGO_MIN_PRICE:g}$-{ALGO_MAX_PRICE:g}$"
-               + (f" + تجزئة عكسية آخر {ALGO_RSPLIT_DAYS} يوم" if ALGO_RSPLIT_DAYS else ""))
-        threading.Thread(target=algo_loop, daemon=True, name="algo",
-                         args=("كشف الخوارزميات (تجزئة عكسية)", sec, get_microcaps, ALGO_SYMBOLS,
-                               None, ALGO_SMALL_ONCE_HOURS)).start()
-    if ALGO_PENNY:
-        sec = (f"بني ستوك {ALGO_PENNY_MIN_PRICE:g}$-{ALGO_PENNY_MAX_PRICE:g}$ وقيمتها "
-               f"{ALGO_PENNY_MAX_MARKET_CAP / 1e6:g} مليون وتحت")
-        threading.Thread(target=algo_loop, daemon=True, name="algo_penny",
-                         args=("خوارزميات البني ستوك", sec, get_pennies, None,
-                               lambda: RSPLIT_ALGO_SYMS, ALGO_PENNY_ONCE_HOURS)).start()
     if ALGO_BIG:   # (6ب) + (6د) يشتركون بنفس الصفقات
         threading.Thread(target=algo_big_loop, daemon=True, name="algo_big").start()
 
 
 def algo_self_test():
-    global ALGO_MIN_VALUE
     t0 = pd.Timestamp("2026-01-02T15:00:00Z")
-    # شرط القيمة: 300 صفقة بسهم واحد على 2.27$ = 681$ بس، فما ينبه
-    det = AlgoDetector()
-    small = [det.add("YJ", {"i": k + 1, "s": 1, "p": 2.27, "t": t0 + pd.Timedelta(milliseconds=k * 700)})
-             for k in range(320)]
-    assert not any(small), "تنبيه على مبلغ صغير"
-    print(f"ALGO TEST OK: 300 trades worth ~681$ ignored (min {ALGO_MIN_VALUE:,.0f}$)")
-    saved, ALGO_MIN_VALUE = ALGO_MIN_VALUE, 0
-    det = AlgoDetector(); alerts = []
-    for k in range(650):          # 650 صفقة بحجم سهم واحد خلال 3 دقايق وشوي، السعر يطلع
-        tr = {"i": k + 1, "s": 1, "p": 0.50 + (k % 5) * 0.001,
-              "t": t0 + pd.Timedelta(milliseconds=k * 300)}
-        a = det.add("TEST", tr)
-        if a: alerts.append(a)
-    for k in range(400):          # صفقات حجمها كبير = تتجاهل
-        a = det.add("BIG", {"i": k + 1, "s": 500, "p": 1.0, "t": t0 + pd.Timedelta(seconds=k)})
-        assert a is None
-    assert [a["count"] for a in alerts] == [300, 600], [a["count"] for a in alerts]
-    ALGO_MIN_VALUE = saved
-    print("ALGO TEST OK: 300 / 600 same-size trades")
-    print(_algo_message("TEST", alerts[-1], 12_300_000))
-
     # (6ب) الكبيرة: 1100 صفقة متتالية بحجم سهم واحد (كل 3 ورا بعض بنفس اللحظة)، ثم صفقة بحجم ثاني تقطعها
     det = StreakDetector(); big = []
     for k in range(1100):
@@ -4404,8 +3778,35 @@ def _flow_add(sym, t, price, size, exch):
         b[1].append((t, price, size, exch))
 
 
+_FLOW_SENT = {"day": None, "contracts": set(), "per_sym": {}}
+
+
+def _flow_worth(sym, prints, parsed, bid, ask):
+    """فلتر "قليلة ومفيدة": يرجع (ينرسل؟، السبب لو لا)."""
+    size = sum(p[2] for p in prints)
+    prem = sum(p[1] * p[2] * 100 for p in prints)
+    t = pd.Timestamp(prints[0][0])
+    t = t.tz_localize("UTC") if t.tzinfo is None else t
+    day = t.tz_convert(NY).date()
+    if _FLOW_SENT["day"] != day:
+        _FLOW_SENT.update(day=day, contracts=set(), per_sym={})
+    if (parsed[1] - day).days < FLOW_MIN_DTE:
+        return False, "عقد قريب الانتهاء"
+    if FLOW_AGGRESSIVE_ONLY and _flow_side(prem / (size * 100), bid, ask)[0] not in ("A", "AA", "B", "BB"):
+        return False, "مو مستعجلة (بالنص أو بدون بيد/أسك)"
+    oi = _FLOW_OI.get(sym)
+    if FLOW_OPEN_ONLY and prem < FLOW_HUGE_PREMIUM and (oi is None or size <= oi):
+        return False, "مو فتح مركز جديد"
+    if FLOW_ONE_PER_CONTRACT and sym in _FLOW_SENT["contracts"]:
+        return False, "العقد انرسل اليوم"
+    root = parsed[0]
+    if FLOW_MAX_PER_SYMBOL_DAY and _FLOW_SENT["per_sym"].get(root, 0) >= FLOW_MAX_PER_SYMBOL_DAY:
+        return False, "وصل حد السهم اليوم"
+    return True, ""
+
+
 def _flow_flush(force=False, quote_fn=None, spot_fn=None):
-    """يرسل الصفقات اللي خلصت نافذة التجميع وبريميومها فوق الحد. يرجع كم تنبيه."""
+    """يرسل الصفقات اللي خلصت نافذة التجميع وبريميومها فوق الحد وتعدّت الفلتر. يرجع كم تنبيه."""
     quote_fn, spot_fn = quote_fn or _flow_quote, spot_fn or _flow_spot
     now, sent = time.monotonic(), 0
     for sym in [s for s, b in _FLOW_BUF.items() if force or now - b[0] >= FLOW_AGG_SEC]:
@@ -4417,6 +3818,12 @@ def _flow_flush(force=False, quote_fn=None, spot_fn=None):
             continue
         try:
             bid, ask = quote_fn(sym)
+            ok, why = _flow_worth(sym, prints, parsed, bid, ask)
+            if not ok:
+                log(f"صفقات الأوبشن: {sym} {_fmt_usd(sum(p[1] * p[2] * 100 for p in prints))} — ما انرسلت: {why}")
+                continue
+            _FLOW_SENT["contracts"].add(sym)
+            _FLOW_SENT["per_sym"][parsed[0]] = _FLOW_SENT["per_sym"].get(parsed[0], 0) + 1
             send_telegram(_flow_message(sym, prints, spot_fn(parsed[0]), bid, ask, _FLOW_OI.get(sym)),
                           kind="flow", sym=parsed[0])
             sent += 1
@@ -4546,20 +3953,27 @@ def flow_self_test():
     assert _flow_parse("AAPL261127C00335000") == ("AAPL", datetime(2026, 11, 27).date(), True, 335.0)
     assert _flow_parse("GOOGL261204P00300500")[3] == 300.5
     _FLOW_OI.update({"AAPL261127C00335000": 576, "NVDA261218P00180000": 1200})
-    _flow_add("AAPL261127C00335000", t, 23.28, 200, "C")      # سبليت (مثل صفقة آبل بالصورة)
+    _flow_add("AAPL261127C00335000", t, 23.28, 200, "C")      # 698 ألف = تحت الحد (مليون) ما تنرسل
     _flow_add("AAPL261127C00335000", t, 23.28, 100, "C")
+    _flow_add("TSLA261218C00400000", t, 12.00, 1500, "C")     # 1.8 مليون بس بالنص = ما تنرسل
+    _FLOW_OI["TSLA261218C00400000"] = 100
     _flow_add("NVDA261218P00180000", t, 6.10, 800, "C")       # سويب على الأسك وأكبر من المفتوح
     _flow_add("NVDA261218P00180000", t, 6.10, 600, "I")
     _flow_add("NVDA261218P00180000", t, 6.15, 400, "X")
     _flow_add("MSFT261218C00500000", t, 1.00, 5, "C")         # صغيرة = ما تنرسل
-    quotes = {"AAPL261127C00335000": (21.90, 24.75), "NVDA261218P00180000": (5.95, 6.10)}
+    quotes = {"AAPL261127C00335000": (21.90, 24.75), "NVDA261218P00180000": (5.95, 6.10),
+              "TSLA261218C00400000": (11.50, 12.50)}
     saved, SHOW_SECTOR = SHOW_SECTOR, False
     try:
         n = _flow_flush(force=True, quote_fn=lambda s: quotes.get(s, (None, None)),
-                        spot_fn=lambda r: {"AAPL": 358.99, "NVDA": 176.40}[r])
+                        spot_fn=lambda r: {"AAPL": 358.99, "NVDA": 176.40, "TSLA": 390.0}[r])
     finally:
         SHOW_SECTOR = saved
-    assert n == 2, n
+    assert n == 1, n                                          # NVDA بس: 1.1 مليون + عند الأسك + فتح مركز
+    _flow_add("NVDA261218P00180000", t, 6.10, 2000, "C")       # نفس العقد مرة ثانية = ما تنرسل
+    assert _flow_flush(force=True, quote_fn=lambda s: quotes.get(s, (None, None)),
+                       spot_fn=lambda r: 176.40) == 0
+    print("✅ فلتر الأوبشن: تحت مليون / بالنص / نفس العقد مرتين = ما تنرسل")
     assert _flow_side(23.28, 21.90, 24.75)[0] == "BB" and _flow_side(6.10, 5.95, 6.10)[0] == "A"
     assert _flow_sentiment(True, "B") == "🔴 هابطة" and _flow_sentiment(False, "B") == "🟢 صاعدة"
     assert _flow_session(pd.Timestamp("2026-11-30 10:00", tz=NY))
@@ -4953,10 +4367,6 @@ def main():
             pw4h_txt += " + قائمة الاثنين (سحب قمة الجمعة وإغلاق تحتها، بعد الإغلاق)"
         send_telegram("🧪 رسالة اختبار - بوت الشورت اشتغل\n"
                       "الأقسام: " + " + ".join(n for on, n in (
-                          (ENABLE_BORROW_ZERO and (BZ_ZERO_ALERTS or BZ_DROP_ALERTS), "الشورت صفر"),
-                          (ENABLE_BORROW_ZERO and BZ_WEEKLY_ZERO, "قائمة الشورت صفر الأسبوعية"),
-                          (ENABLE_ALGO and ALGO_SMALL, "خوارزميات التقطيع"),
-                          (ENABLE_ALGO and ALGO_PENNY, "خوارزميات البني ستوك"),
                           (ENABLE_ALGO and ALGO_BIG, "خوارزميات الأسهم الكبيرة"),
                           (ENABLE_ALGO and ALGO_BIG and ALGO_ICE, "الآيس بيرغ"),
                           (ENABLE_FRIMON, "سحب الجمعة/الاثنين (كول)"),
@@ -4972,8 +4382,6 @@ def main():
         start_algo_thread()
         if ENABLE_FRIMON:        # (11) سحب قمة الجمعة/الاثنين + دعم الأسبوع السابق → كول
             threading.Thread(target=frimon_run_forever, daemon=True, name="frimon").start()
-        if ENABLE_BORROW_ZERO:   # الشورت صفر اللحظي
-            threading.Thread(target=bz_run_forever, daemon=True, name="borrow_zero").start()
         if ENABLE_IFVG24 and (ENABLE_IFVG24_1H or ENABLE_IFVG24_4H):   # (1-24) الإنفيرجن على 24 ساعة
             threading.Thread(target=ifvg24_run_forever, daemon=True, name="ifvg24").start()
         if ENABLE_CISD:          # (18) CISD + سحب سيولة + فير قاب - 15 دقيقة
@@ -4993,7 +4401,8 @@ def main():
 
         # (1ك-2) سحب سيولة دعم ومقاومة الأسبوع السابق - فريم 4 ساعات - كل 5 دقايق وقت السوق
         # + (1ي) سحب دعم ومقاومة اليوم السابق - فريم ساعة (نفس الفحص ونفس البيانات)
-        if (ENABLE_PWL_4H or ENABLE_PWH_4H or ENABLE_WKOPT or ENABLE_PDL_1H or ENABLE_PDH_1H) \
+        if (ENABLE_PWL_4H or ENABLE_PWH_4H or ENABLE_WKOPT or ENABLE_PDL_1H or ENABLE_PDH_1H
+                or ENABLE_PML_4H or ENABLE_PMH_4H) \
                 and (once or us_market_open()) \
                 and time.time() - pwl_last >= PWL_EVERY_MIN * 60:
             scan_pwl_4h(list(WATCH_SYMBOLS), gap_sent)
