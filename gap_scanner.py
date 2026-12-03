@@ -51,6 +51,12 @@
     - كل اثنين بعد الإغلاق (4:20 العصر نيويورك): شمعة الاثنين اليومية طلع ذيلها فوق قمة الجمعة وقفلت تحتها → بوت
     - قائمة وحدة مرتبة من الأعمق سحب | ENABLE_FRIHI = False يطفيه
 
+(19) سحب سيولة قاع/قمة سوينق - فريم يومي - الأسهم الأمريكية 2 مليار وفوق (3 ديسمبر 2026)
+    - 🟢 قاع سوينق ← صعود بعده ← شمعة يومية ذيلها نزل تحت القاع وقفلت فوقه (أول لمس للقاع) → كول
+    - 🔴 قمة سوينق ← هبوط بعدها ← شمعة يومية ذيلها طلع فوق القمة وقفلت تحتها (أول لمس للقمة) → بوت
+    - كل يوم سوق بعد الإغلاق (4:20 العصر نيويورك): أقصى 10 تنبيهات لكل قسم، كل تنبيه معه صورة شارت يومي
+    - ENABLE_DSWP = False يطفيه | --dswptest تجربة بدون نت | --dswpnow [--send] [IONQ ...] على آخر شمعة
+
 (11) سحب قمة الجمعة يوم الاثنين ثم سحب دعم الأسبوع السابق (فريم 4 ساعات) → كول
     - الاثنين: السعر يسحب قمة الجمعة ويرجع يختبرها وما يخترقها
     - بعدها ينزل لقاع الأسبوع السابق ويسحب السيولة (ذيل تحت الدعم وإغلاق فوقه)
@@ -252,6 +258,30 @@ FRIHI_MAX_MSGS = 7                     # أقصى عدد رسايل (الأعم�
 FRIHI_SEP = "\n\n━━━━━━━━━━━━\n\n"     # الفاصل بين الأسهم بالرسالة
 FRIHI_GAMMA = True                     # يضيف القاما لكل سهم (جدار الكول والبوت، الانقلاب، الصافي) | False = بدون
 FRIHI_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "frihi_state.txt")
+
+# ---- (19) سحب سيولة قاع/قمة سوينق - فريم يومي - الأسهم الأمريكية 2 مليار وفوق ----
+#   🟢 صاعد: قاع سوينق (أوطى من الشموع اللي قبله وبعده) ← السعر صعد بعده ← آخر شمعة يومية مقفلة
+#      ذيلها نزل تحت القاع وقفلت فوقه، والقاع ما انلمس قبلها (أول سحب) → كول (الهدف قمة الصعود، الوقف تحت الذيل)
+#   🔴 هابط: نفس الشي بالعكس (قمة ← هبوط ← ذيل فوق القمة وإغلاق تحتها) → بوت
+#   الشمعة اليومية = الجلسة الرسمية 9:30-4 نيويورك (نفس تريدنج فيو)
+#   كل قسم أقصى 10 تنبيهات باليوم (الأقوى أول: فوليوم شمعة السحب مقابل معدله)، كل تنبيه برسالة لحاله مع صورة
+ENABLE_DSWP = True                 # True = شغال | False = مطفي
+DSWP_BULL = True                   # 🟢 سحب قاع (كول)
+DSWP_BEAR = True                   # 🔴 سحب قمة (بوت)
+DSWP_MIN_MARKET_CAP = 2_000_000_000   # القيمة السوقية من 2 مليار وفوق
+DSWP_MIN_PRICE = 0                 # أقل سعر سهم (0 = بدون شرط)
+DSWP_PIVOT_LEFT = 3                # القاع أوطى من كذا شمعة قبله (والقمة أعلى)
+DSWP_PIVOT_RIGHT = 2               # وأوطى من كذا شمعة بعده
+DSWP_LOOKBACK = 60                 # القاع/القمة خلال آخر كذا شمعة يومية
+DSWP_MIN_MOVE_PCT = 5.0            # بعد القاع صعد (أو بعد القمة نزل) كذا % على الأقل
+DSWP_WICK_ONLY = False             # True = الافتتاح كمان فوق القاع (الذيل بس اللي نزل) | False = الإغلاق بس
+DSWP_MAX_PER_SIDE = 10             # أقصى تنبيهات لكل قسم باليوم
+DSWP_CHART = True                  # صورة شارت يومي مع كل تنبيه (يحتاج matplotlib) | False = نص بس
+DSWP_CHART_BARS = 45               # كم شمعة يومية تطلع بالصورة
+DSWP_SCAN_AFTER_NY = (16, 20)      # يرسل بعد كذا نيويورك (= 12:20 بالليل الرياض بالشتاء)
+DSWP_SCAN_UNTIL_NY = (20, 0)       # لو بيانات ياهو تأخرت يعيد كل 10 دقايق لين كذا
+DSWP_RETRY_MIN = 10
+DSWP_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "dswp_state.txt")
 
 # ---- (1) الإنفيرجن IFVG - فريم ساعة و4 ساعات - قائمة المراقبة (WATCH_SYMBOLS) ----
 #   نفس نموذج gap_scanner: ثلاث شموع بين ذيل الأولى والثالثة جاب، الثانية تغطي الجاب كامل،
@@ -1876,6 +1906,344 @@ def frihi_self_test():
                        datetime(2026, 11, 13).date()) is None                                   # مو الاثنين
     print("✅ (16) سحب قمة الجمعة 105 (طلع 106) وقفل تحتها 104 = بالقائمة | قفل فوقها أو ما سحب = لا")
     print(_frihi_line(1, "TEST", r))
+
+
+# ================== (19) سحب سيولة قاع/قمة سوينق - فريم يومي ==================
+_DSWP_CAPS = {}
+
+
+def dswp_universe():
+    """الأسهم الأمريكية (ناسداك + نيويورك + أمكس) اللي قيمتها DSWP_MIN_MARKET_CAP وفوق."""
+    caps = {}
+    for ex in ("nasdaq", "nyse", "amex"):
+        url = ("https://api.nasdaq.com/api/screener/stocks"
+               f"?tableonly=true&limit=10000&exchange={ex}&download=true")
+        try:
+            r = requests.get(url, headers={**HEADERS, "Accept": "application/json"}, timeout=30)
+            data = r.json().get("data") or {}
+            for row in data.get("rows") or (data.get("table") or {}).get("rows") or []:
+                sym = str(row.get("symbol", "")).strip().upper()
+                cap, px = _to_number(row.get("marketCap")), _to_number(row.get("lastsale"))
+                if sym.isalpha() and len(sym) <= 5 and cap >= DSWP_MIN_MARKET_CAP and px >= DSWP_MIN_PRICE:
+                    caps[sym] = cap
+        except Exception as e:
+            log(f"سحب السوينق اليومي: ما قدرت أجيب أسهم {ex.upper()}: {e}")
+    if not caps:
+        log("سحب السوينق اليومي: السكرينر ما رد - أفحص قائمة المراقبة بداله")
+        return stocks_only(WATCH_SYMBOLS)
+    _DSWP_CAPS.clear()
+    _DSWP_CAPS.update(caps)
+    log(f"سحب السوينق اليومي: {len(caps)} سهم (قيمتها {DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق)")
+    return sorted(caps)
+
+
+def dswp_check(daily, day=None):
+    """آخر شمعة يومية (أو شمعة day) سحبت قاع/قمة سوينق؟ يرجع [(الجهة، التفاصيل)].
+    "low" = سحب قاع (كول) | "high" = سحب قمة (بوت)."""
+    d = _daily_by_date(daily)
+    if day is not None:
+        d = d[[x <= day for x in d.index]]
+        if d.empty or d.index[-1] != day:
+            return []
+    L, R = DSWP_PIVOT_LEFT, DSWP_PIVOT_RIGHT
+    if len(d) < L + R + 2:
+        return []
+    O, H, Lo, C = (d[k].astype(float).tolist() for k in OHLC)
+    i = len(d) - 1
+    o, h, l, c = O[i], H[i], Lo[i], C[i]
+    if c < DSWP_MIN_PRICE:
+        return []
+    rvol = None
+    if "Volume" in d and len(d) > 5:
+        past = d["Volume"].iloc[-21:-1].astype(float)
+        if past.mean() > 0:
+            rvol = float(d["Volume"].iloc[-1]) / float(past.mean())
+    base = {"open": o, "high": h, "low": l, "close": c, "day": d.index[i], "rvol": rvol}
+    start = max(L, i - DSWP_LOOKBACK)
+    move = DSWP_MIN_MOVE_PCT / 100
+    out = []
+    # 🟢 قاع سوينق ما انلمس، صعد بعده، واليوم نزل تحته وقفل فوقه
+    best = None
+    for p in range(start, i - R):
+        pl = Lo[p]
+        if not (pl <= min(Lo[p - L:p]) and pl < min(Lo[p + 1:p + R + 1])):
+            continue
+        if min(Lo[p + 1:i]) <= pl:                   # انلمس قبل = مو أول سحب
+            continue
+        if not (l < pl < c) or (DSWP_WICK_ONLY and not o > pl):
+            continue
+        top = max(H[p + 1:i])
+        if top < pl * (1 + move):
+            continue
+        if best is None or pl < best[0]:             # أوطى قاع انسحب = أهم سيولة
+            best = (pl, p, top, p + 1 + H[p + 1:i].index(top))
+    if best:
+        pl, p, top, ti = best
+        out.append(("low", {**base, "level": pl, "level_day": d.index[p], "ext": top,
+                            "ext_day": d.index[ti], "move": (top / pl - 1) * 100,
+                            "depth": (pl - l) / pl * 100, "pivot_i": p, "ext_i": ti}))
+    # 🔴 قمة سوينق ما انلمست، نزل بعدها، واليوم طلع فوقها وقفل تحتها
+    best = None
+    for p in range(start, i - R):
+        ph = H[p]
+        if not (ph >= max(H[p - L:p]) and ph > max(H[p + 1:p + R + 1])):
+            continue
+        if max(H[p + 1:i]) >= ph:
+            continue
+        if not (c < ph < h) or (DSWP_WICK_ONLY and not o < ph):
+            continue
+        bot = min(Lo[p + 1:i])
+        if bot > ph * (1 - move):
+            continue
+        if best is None or ph > best[0]:
+            best = (ph, p, bot, p + 1 + Lo[p + 1:i].index(bot))
+    if best:
+        ph, p, bot, bi = best
+        out.append(("high", {**base, "level": ph, "level_day": d.index[p], "ext": bot,
+                             "ext_day": d.index[bi], "move": (1 - bot / ph) * 100,
+                             "depth": (h - ph) / ph * 100, "pivot_i": p, "ext_i": bi}))
+    return out
+
+
+def dswp_message(t, side, r):
+    c = r["close"]
+    col = "🟢" if c > r["open"] else "🔴"
+    extra = []
+    if r.get("rvol"):
+        extra.append(f"فوليوم {r['rvol']:.1f}x")
+    cap = _DSWP_CAPS.get(t)
+    if cap:
+        extra.append(f"القيمة السوقية {cap / 1e9:,.1f} مليار$")
+    if side == "low":
+        lines = [f"🟢 سحب سيولة قاع — فريم يومي",
+                 f"السهم: ${t}",
+                 f"القاع: {r['level']:.2f} ({r['level_day']:%m-%d}) ← صعد بعده لين {r['ext']:.2f} (+{r['move']:.1f}%)",
+                 f"💧 الشمعة نزلت {r['low']:.2f} (-{r['depth']:.2f}% تحت القاع) وقفلت {c:.2f} فوقه {col}",
+                 f"🎯 قمة الصعود {r['ext']:.2f} ({(r['ext'] / c - 1) * 100:+.1f}%) | 🛑 {r['low']:.2f} ({(r['low'] / c - 1) * 100:+.1f}%)"]
+    else:
+        lines = [f"🔴 سحب سيولة قمة — فريم يومي",
+                 f"السهم: ${t}",
+                 f"القمة: {r['level']:.2f} ({r['level_day']:%m-%d}) ← نزل بعدها لين {r['ext']:.2f} (-{r['move']:.1f}%)",
+                 f"💧 الشمعة طلعت {r['high']:.2f} (+{r['depth']:.2f}% فوق القمة) وقفلت {c:.2f} تحتها {col}",
+                 f"🎯 قاع الهبوط {r['ext']:.2f} ({(r['ext'] / c - 1) * 100:+.1f}%) | 🛑 {r['high']:.2f} ({(r['high'] / c - 1) * 100:+.1f}%)"]
+    if extra:
+        lines.append(" | ".join(extra))
+    lines.append(f"الشمعة: {r['day']:%Y-%m-%d}")
+    return "\n".join(lines)
+
+
+def dswp_chart(t, daily, side, r):
+    """صورة شارت يومي (PNG بايتات) فيها القاع/القمة وشمعة السحب، أو None."""
+    if not DSWP_CHART:
+        return None
+    try:
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+    except Exception as e:
+        log(f"سحب السوينق اليومي: matplotlib مو مثبت - التنبيه بدون صورة ({e})")
+        return None
+    d = _daily_by_date(daily)
+    d = d[[x <= r["day"] for x in d.index]]
+    n0 = max(0, len(d) - DSWP_CHART_BARS)
+    if r["pivot_i"] < n0 + 2:                      # القاع لازم يبان بالصورة
+        n0 = max(0, r["pivot_i"] - 5)
+    d = d.iloc[n0:]
+    bg, up, dn, grid, txt = "#131722", "#089981", "#f23645", "#2a2e39", "#d1d4dc"
+    fig, ax = plt.subplots(figsize=(9, 5.2), dpi=110)
+    fig.patch.set_facecolor(bg)
+    ax.set_facecolor(bg)
+    w = 0.6
+    for k, (_, row) in enumerate(d.iterrows()):
+        o, h, l, c = (float(row[x]) for x in OHLC)
+        colr = up if c >= o else dn
+        ax.vlines(k, l, h, color=colr, linewidth=1, zorder=2)
+        ax.add_patch(plt.Rectangle((k - w / 2, min(o, c)), w, max(abs(c - o), (h - l) * 0.002 or 0.001),
+                                   color=colr, zorder=3))
+    last = len(d) - 1
+    piv = r["pivot_i"] - n0
+    lvl = r["level"]
+    lc = "#22d3ee" if side == "low" else "#f59e0b"
+    ax.hlines(lvl, piv, last + 0.6, colors=lc, linewidth=1.4)
+    ax.text(last + 0.8, lvl, f"{lvl:.2f}", color=bg, fontsize=9, va="center",
+            bbox=dict(boxstyle="square,pad=0.25", fc=lc, ec=lc))
+    ext = r["ext"]
+    ax.hlines(ext, r["ext_i"] - n0, last + 0.6, colors="#9ca3af", linewidth=0.9, linestyles="dashed")
+    ax.text(last + 0.8, ext, f"{ext:.2f}", color=txt, fontsize=8, va="center")
+    y = r["low"] if side == "low" else r["high"]
+    span = float(d["High"].max() - d["Low"].min()) or 1
+    off = span * 0.06 * (-1 if side == "low" else 1)
+    ax.annotate("SWEEP", xy=(last, y), xytext=(last - 1.6, y + off), color=lc, fontsize=9, fontweight="bold",
+                arrowprops=dict(arrowstyle="->", color=lc), ha="center")
+    ax.plot([piv], [lvl], marker="o", color=lc, markersize=5)
+    step = max(1, len(d) // 8)
+    ax.set_xticks(range(0, len(d), step))
+    ax.set_xticklabels([f"{x:%m-%d}" for x in d.index[::step]], color=txt, fontsize=8)
+    ax.tick_params(axis="y", colors=txt, labelsize=8)
+    ax.yaxis.tick_right()
+    ax.grid(color=grid, linewidth=0.6)
+    for s in ax.spines.values():
+        s.set_color(grid)
+    ax.set_xlim(-1, last + 4)
+    ax.set_title(f"{t}  1D  —  {'swing low' if side == 'low' else 'swing high'} {lvl:.2f} swept, "
+                 f"close {r['close']:.2f}", color=txt, fontsize=11, loc="left")
+    buf = io.BytesIO()
+    fig.tight_layout()
+    fig.savefig(buf, format="png", facecolor=bg)
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def dswp_scan(symbols, day=None):
+    """يرجع (اليوم، [(الرمز، الجهة، التفاصيل، الشموع)]، كم سهم فيه شمعة اليوم)."""
+    data, latest = {}, None
+    for t, df in download_batches(symbols, 100, period="6mo", interval="1d", prepost=False):
+        try:
+            d = _daily_by_date(df)
+            if day is not None:
+                d = d[[x <= day for x in d.index]]
+            if d.empty:
+                continue
+            data[t] = d
+            latest = max(latest or d.index[-1], d.index[-1])
+        except Exception as e:
+            log(f"سحب السوينق اليومي: {t}: {e}")
+    want = day or latest
+    hits, ready = [], 0
+    for t, d in data.items():
+        if d.index[-1] != want:
+            continue
+        ready += 1
+        try:
+            for side, r in dswp_check(d, want):
+                if (side == "low" and DSWP_BULL) or (side == "high" and DSWP_BEAR):
+                    hits.append((t, side, r, d))
+        except Exception as e:
+            log(f"سحب السوينق اليومي: {t}: {e}")
+    free_memory()
+    return want, hits, ready
+
+
+def _dswp_rank(h):
+    r = h[2]
+    return (-(r.get("rvol") or 0), -r["depth"])
+
+
+def dswp_send(day, hits, prefix=""):
+    """لكل قسم: رسالة عنوان، وبعدها أقوى DSWP_MAX_PER_SIDE تنبيه (كل واحد مع صورته)."""
+    for side, title in (("low", "🟢 سحب سيولة قاع يومي (كول)"), ("high", "🔴 سحب سيولة قمة يومي (بوت)")):
+        if (side == "low" and not DSWP_BULL) or (side == "high" and not DSWP_BEAR):
+            continue
+        rows = sorted((h for h in hits if h[1] == side), key=_dswp_rank)
+        top = rows[:DSWP_MAX_PER_SIDE]
+        head = (f"{prefix}{title} — {day:%Y-%m-%d}\n"
+                f"{'قاع سوينق ← صعود ← ذيل تحت القاع وإغلاق فوقه' if side == 'low' else 'قمة سوينق ← هبوط ← ذيل فوق القمة وإغلاق تحتها'}"
+                f" (أول لمس)\nالأسهم: {DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق | طلع {len(rows)} سهم"
+                + (f" — هذي أقوى {len(top)} (فوليوم شمعة السحب)" if len(rows) > len(top) else ""))
+        if not top:
+            send_telegram(head + "\nما فيه ولا سهم اليوم", kind="sweep")
+            continue
+        send_telegram(head, kind="sweep")
+        for t, s, r, d in top:
+            png = None
+            try:
+                png = dswp_chart(t, d, s, r)
+            except Exception as e:
+                log(f"سحب السوينق اليومي: صورة {t}: {e}")
+            send_telegram(prefix + dswp_message(t, s, r), kind="sweep", sym=t, photo=png)
+            time.sleep(1)
+    log(f"[{datetime.now():%H:%M}] سحب السوينق اليومي ({day}): "
+        f"{sum(1 for h in hits if h[1] == 'low')} قاع + {sum(1 for h in hits if h[1] == 'high')} قمة")
+
+
+_dswp_running = threading.Event()
+_dswp_last_try = [0.0]
+
+
+def dswp_maybe_start():
+    """كل يوم سوق بعد الإغلاق (بخيط لحاله). مرة وحدة لكل يوم."""
+    if not ENABLE_DSWP or _dswp_running.is_set():
+        return
+    now = pd.Timestamp.now(tz=NY)
+    if now.weekday() >= 5 or not (DSWP_SCAN_AFTER_NY <= (now.hour, now.minute) < DSWP_SCAN_UNTIL_NY):
+        return
+    today = now.date()
+    try:
+        with open(DSWP_STATE, encoding="utf-8") as f:
+            if f.read().strip() == str(today):
+                return
+    except FileNotFoundError:
+        pass
+    if time.time() - _dswp_last_try[0] < DSWP_RETRY_MIN * 60:
+        return
+    _dswp_last_try[0] = time.time()
+    _dswp_running.set()
+
+    def run():
+        try:
+            symbols = dswp_universe()
+            day, hits, ready = dswp_scan(symbols, today)
+            if ready < max(1, len(symbols) // 2):       # ياهو للحين ما حدّث شمعة اليوم (أو عطلة)
+                log(f"سحب السوينق اليومي: شمعة اليوم ناقصة ({ready} من {len(symbols)}) - أعيد بعد {DSWP_RETRY_MIN} دقايق")
+                return
+            with open(DSWP_STATE, "w", encoding="utf-8") as f:   # يتسجل قبل الإرسال عشان ما يتكرر
+                f.write(str(today))
+            dswp_send(day, hits)
+        except Exception as e:
+            log(f"سحب السوينق اليومي: خطأ - {e}")
+        finally:
+            _dswp_running.clear()
+
+    threading.Thread(target=run, daemon=True, name="dswp").start()
+
+
+def dswp_self_test():
+    """python gap_scanner.py --dswptest — نفس نموذج IONQ بالصورة على شموع وهمية بدون نت."""
+    bars = [  # (فتح، أعلى، أقل، إغلاق) يومي
+        (30.0, 30.6, 28.4, 28.9), (28.9, 29.0, 26.6, 26.8), (26.8, 27.0, 24.0, 24.4),
+        (24.4, 24.6, 22.6, 22.9), (22.9, 25.9, 21.6, 23.0), (23.0, 24.2, 20.4, 20.7),   # القاع 20.40
+        (21.4, 25.1, 22.1, 24.0), (23.5, 23.8, 22.3, 22.9),                            # صعود 25.10
+        (21.9, 24.1, 19.9, 23.6),                                                       # سحب 19.90 وإغلاق 23.60
+    ]
+    idx = pd.bdate_range("2026-11-13", periods=len(bars))
+    df = pd.DataFrame(bars, columns=OHLC, index=idx)
+    df["Volume"] = [5e6] * (len(bars) - 1) + [1.2e7]
+    res = dswp_check(df)
+    assert [s for s, _ in res] == ["low"], res
+    r = res[0][1]
+    assert r["level"] == 20.4 and r["ext"] == 25.1 and r["low"] == 19.9, r
+    print("✅ 🟢 قاع 20.40 ← صعد 25.10 ← نزل 19.90 وقفل 23.60 فوقه = تنبيه")
+    shut = df.copy(); shut.iloc[-1, shut.columns.get_loc("Close")] = 20.2
+    assert dswp_check(shut) == []
+    print("✅ قفل تحت القاع = ما فيه تنبيه")
+    touched = df.copy(); touched.iloc[-2, touched.columns.get_loc("Low")] = 20.3
+    assert all(r2["level"] != 20.4 for _, r2 in dswp_check(touched))
+    print("✅ القاع انلمس قبل = مو أول سحب")
+    flat = df.copy(); flat.iloc[6, flat.columns.get_loc("High")] = 21.0; flat.iloc[7, flat.columns.get_loc("High")] = 21.0
+    flat.iloc[6, flat.columns.get_loc("Close")] = 20.9; flat.iloc[7, flat.columns.get_loc("Close")] = 20.9
+    assert dswp_check(flat) == []
+    print(f"✅ ما صعد {DSWP_MIN_MOVE_PCT:g}% بعد القاع = ما فيه تنبيه")
+    flip = df.copy()                                  # هابط: نفس الشموع مقلوبة
+    for col in OHLC:
+        flip[col] = 60 - df[col]
+    flip = flip.rename(columns={"High": "Low", "Low": "High"})
+    res_b = dswp_check(flip)
+    assert [s for s, _ in res_b] == ["high"] and abs(res_b[0][1]["level"] - 39.6) < 1e-9, res_b
+    print("✅ 🔴 مقلوب: قمة ← هبوط ← ذيل فوق القمة وإغلاق تحتها = تنبيه")
+    global SHOW_SECTOR
+    saved, SHOW_SECTOR = SHOW_SECTOR, False
+    try:
+        print()
+        print(dswp_message("IONQ", "low", r))
+        png = dswp_chart("IONQ", df, "low", r)
+        if png:
+            out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dswp_test.png")
+            with open(out, "wb") as f:
+                f.write(png)
+            print(f"\n🖼️ الصورة: {out}")
+    finally:
+        SHOW_SECTOR = saved
+    print("DSWP TEST OK")
 
 
 # ================== (1) الإنفيرجن IFVG - فريم ساعة و4 ساعات ==================
@@ -4421,6 +4789,20 @@ def main():
                 print(_frihi_line(i, t, r) + "\n")
             print(f"{mon}: {len(hits)} سهم من {ready}")
         return
+    if "--dswptest" in sys.argv:
+        dswp_self_test()
+        return
+    if "--dswpnow" in sys.argv:   # تجربة حقيقية: python gap_scanner.py --dswpnow [--send] [IONQ ...]
+        _load_chats()
+        syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or dswp_universe()
+        day, hits, ready = dswp_scan(syms)
+        if "--send" in sys.argv:
+            dswp_send(day, hits, prefix="🧪 تجربة\n")
+        else:
+            for t, s, r, _ in sorted(hits, key=_dswp_rank):
+                print(dswp_message(t, s, r) + "\n")
+            print(f"{day}: {len(hits)} سحب من {ready} سهم")
+        return
     if "--gextest" in sys.argv:
         gex_self_test()
         return
@@ -4472,6 +4854,9 @@ def main():
             pw4h_txt += f" + الإنفيرجن 24 ساعة فريم {' و'.join(fr)}"
         if ENABLE_FRIHI:
             pw4h_txt += " + قائمة الاثنين (سحب قمة الجمعة وإغلاق تحتها، بعد الإغلاق)"
+        if ENABLE_DSWP:
+            pw4h_txt += (f" + سحب قاع/قمة سوينق يومي ({DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق، "
+                         f"أقصى {DSWP_MAX_PER_SIDE} لكل قسم مع صورة، بعد الإغلاق)")
         send_telegram("🧪 رسالة اختبار - بوت الشورت اشتغل\n"
                       "الأقسام: " + " + ".join(n for on, n in (
                           (ENABLE_ALGO and ALGO_BIG, "خوارزميات الأسهم الكبيرة"),
@@ -4532,6 +4917,8 @@ def main():
         # (16) قائمة الاثنين: سحب قمة الجمعة وإغلاق تحتها - كل اثنين بعد الإغلاق (بخيط لحاله)
         if not once:
             frihi_maybe_start()
+            # (19) سحب قاع/قمة سوينق - فريم يومي - كل يوم سوق بعد الإغلاق (بخيط لحاله)
+            dswp_maybe_start()
 
         # (4ب) التجزئة العكسية - الجديد كل يوم، وقائمة كل جمعة
         if ENABLE_RSPLIT_SHORT:
