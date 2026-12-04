@@ -77,7 +77,7 @@
     - الأسهم برا 100$-350$ تكمل على (1ك-2) بدون عقد | ENABLE_WKOPT = False يطفيه
 
 (15) تقرير القاما اليومي - قائمة GEX_SYMBOLS (فاضية = قائمة المراقبة) - من سلسلة عقود ياهو
-    - كل يوم سوق 8:30 الصبح نيويورك (4:30 العصر الرياض بالشتاء)، رسالة مجمعة
+    - كل يوم سوق 1 الظهر بتوقيت الرياض (GEX_DAILY_AT_LOCAL)، رسالة مجمعة
     - لكل سهم: جدار الكول، جدار البوت، نقطة الانقلاب، صافي القاما، أكثر سترايك عقود مفتوحة، أكثر سترايك فوليوم
     - ENABLE_GEX_DAILY = False يطفيه | python short_bot.py --gexnow [--send] [NVDA ...] تجربة حقيقية
 
@@ -371,8 +371,8 @@ SWEEP_CHART = True               # صورة شارت 4 ساعات مع تنبي�
 #   مرة كل يوم سوق قبل الافتتاح (العقود المفتوحة تتحدث مرة باليوم من OCC، فقبل الافتتاح = أرقام إغلاق أمس)
 #   لكل سهم: جدار الكول، جدار البوت، نقطة الانقلاب، صافي القاما، أكثر سترايك عقود مفتوحة، وأكثر سترايك فوليوم بآخر جلسة
 ENABLE_GEX_DAILY = True          # True = شغال | False = مطفي
-GEX_DAILY_AT_NY = (8, 30)        # يرسل من 8:30 الصبح نيويورك = 4:30 العصر الرياض (الشتاء) / 3:30 (الصيف)
-GEX_DAILY_UNTIL_NY = (16, 0)     # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
+GEX_DAILY_AT_LOCAL = (13, 0)     # يرسل 1 الظهر بتوقيت الرياض (= 5 الفجر نيويورك بالشتاء / 6 بالصيف) — كان 8:30 نيويورك
+GEX_DAILY_UNTIL_LOCAL = (23, 0)  # لو البوت اشتغل بعد كذا (الرياض) وما انرسل، ينتظر لليوم الجاي
 # قائمة التقرير: فاضية = نفس قائمة المراقبة (WATCH_SYMBOLS)، أو حط رموز هنا، أو متغير GEX_SYMBOLS في Railway (بينها فاصلة)
 GEX_SYMBOLS = [s.strip().upper() for s in os.environ.get("GEX_SYMBOLS", "").split(",") if s.strip()] or [
     "NVDA", "CRM", "AVGO", "META", "TSLA", "SPCX", "AMD", "AAPL", "RKLB", "UNH",
@@ -380,6 +380,7 @@ GEX_SYMBOLS = [s.strip().upper() for s in os.environ.get("GEX_SYMBOLS", "").spli
     "PLTR", "OKTA", "ORCL", "INTC", "AAOI", "CRDO", "SNDK", "STX", "CRCL", "WDC",
     "SKHY", "NBIS", "CRWV", "CRWD", "MRVL", "ARM", "AMAT", "PANW", "SNOW", "NOW",
     "DELL", "BE", "SMH", "ABBV", "KO", "HD", "MRNA", "TSM", "BA",
+    "ANT",                                   # أنثروبيك (5 ديسمبر 2026)
     "QQQ", "SPY", "^GSPC", "^NDX",
 ]
 GEX_DAILY_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gex_daily.txt")
@@ -3258,11 +3259,11 @@ _gex_running = threading.Event()
 
 
 def gex_daily_maybe_start():
-    """مرة كل يوم سوق، من GEX_DAILY_AT_NY لين GEX_DAILY_UNTIL_NY (نيويورك) - بخيط لحاله."""
+    """مرة كل يوم سوق، من GEX_DAILY_AT_LOCAL لين GEX_DAILY_UNTIL_LOCAL (توقيتك، الرياض) - بخيط لحاله."""
     if not ENABLE_GEX_DAILY or _gex_running.is_set():
         return
-    now = pd.Timestamp.now(tz=NY)
-    if now.weekday() >= 5 or not (GEX_DAILY_AT_NY <= (now.hour, now.minute) < GEX_DAILY_UNTIL_NY):
+    now = pd.Timestamp.now(tz=LOCAL_TZ)
+    if now.weekday() >= 5 or not (GEX_DAILY_AT_LOCAL <= (now.hour, now.minute) < GEX_DAILY_UNTIL_LOCAL):
         return
     day = str(now.date())
     try:
@@ -5115,7 +5116,7 @@ def main():
                            f"صفقات الأوبشن الكبيرة ({len(FLOW_SYMBOLS)} سهم، {_fmt_usd(FLOW_MIN_PREMIUM)} وفوق)"),
                           (ENABLE_RSPLIT_SHORT, "التجزئة العكسية")) if on)
                       + (f" + تقرير القاما اليومي ({len(GEX_SYMBOLS or WATCH_SYMBOLS)} رمز، "
-                         f"{GEX_DAILY_AT_NY[0]}:{GEX_DAILY_AT_NY[1]:02d} نيويورك)" if ENABLE_GEX_DAILY else "")
+                         f"{GEX_DAILY_AT_LOCAL[0]}:{GEX_DAILY_AT_LOCAL[1]:02d} الرياض)" if ENABLE_GEX_DAILY else "")
                       + f"{pw4h_txt}\n"
                       f"الوقت: {pd.Timestamp.now(tz=LOCAL_TZ):%Y-%m-%d %H:%M} (توقيتك)")
     if not once:
