@@ -9,7 +9,7 @@
     - لو تقرير اليوم ما انرسل، يرسله فوراً ويسجل اليوم عشان ما يتكرر مع إعادة التشغيل
     - START_ID: غيّر الرقم لو تبي يعيد الإرسال بعد الرفع الجاي حتى لو انرسل اليوم
 
-(2) التقرير اليومي - كل يوم سوق 8:30 الصبح نيويورك (4:30 العصر الرياض بالشتاء / 3:30 بالصيف)
+(2) التقرير اليومي - الاثنين إلى الجمعة 1:00 الظهر توقيت الرياض (يقبل GAMMA_DAILY_AT / GAMMA_DAILY_UNTIL بصيغة HH:MM)
     - رسالة ملخص: ترتيب الأسهم حسب سيولة الصانع (صافي القاما)
     - لكل سهم: صورة شارت السترايكات (قاما الكول والبوت لكل سترايك) + تحتها:
         سيولة الصانع: صافي القاما، قاما الكول، قاما البوت، العقود المفتوحة وقيمتها، نسبة البوت/الكول
@@ -60,8 +60,8 @@ SYMBOLS = [s.strip().upper() for s in os.environ.get("GAMMA_SYMBOLS", "").split(
 
 SEND_ON_START = True             # True = يرسل التقرير أول ما يشتغل (لو ما انرسل اليوم)
 START_ID = "1"                   # غيّر الرقم عشان يعيد الإرسال بعد الرفع حتى لو انرسل اليوم
-DAILY_AT_NY = (8, 30)            # التقرير اليومي من 8:30 الصبح نيويورك
-DAILY_UNTIL_NY = (16, 0)         # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
+DAILY_AT_LOCAL = (13, 0)         # التقرير اليومي من 1:00 الظهر توقيت الرياض (يقبل GAMMA_DAILY_AT)
+DAILY_UNTIL_LOCAL = (23, 0)      # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي (يقبل GAMMA_DAILY_UNTIL)
 STATE_FILE = os.path.join(DATA_DIR, "gamma_scanner_state.txt")
 
 GAMMA_MAX_DTE = 30               # الانتهاءات من اليوم إلى كذا يوم
@@ -77,6 +77,24 @@ CHART_MAX_STRIKES = 40           # أقصى عدد سترايكات بالشار
 ADD_DISCLAIMER = True
 DISCLAIMER = "⚠️ محتوى تعليمي فقط، وليس توصية بيع أو شراء."
 HEADERS = {"User-Agent": "Mozilla/5.0"}
+
+
+def _hhmm_env(name, default):
+    """يقرأ HH:MM من متغير بيئة، ويرجع الافتراضي لو غير موجود أو غير صالح."""
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        h, m = (int(x) for x in raw.split(":", 1))
+        if 0 <= h < 24 and 0 <= m < 60:
+            return (h, m)
+    except ValueError:
+        pass
+    return default
+
+
+DAILY_AT_LOCAL = _hhmm_env("GAMMA_DAILY_AT", DAILY_AT_LOCAL)
+DAILY_UNTIL_LOCAL = _hhmm_env("GAMMA_DAILY_UNTIL", DAILY_UNTIL_LOCAL)
 # ===============================================
 
 
@@ -518,14 +536,16 @@ def maybe_send(first=False):
     day = str(now.date())
     if first and SEND_ON_START and (st.get("start_day") != day or st.get("start_id") != START_ID):
         st.update(start_day=day, start_id=START_ID)     # تقرير التشغيل له مفتاح لحاله:
-        _save_state(st)                                  # ما يلغي التقرير اليومي 8:30
+        _save_state(st)                                  # ما يلغي التقرير اليومي 1:00 الظهر
         send_report(SYMBOLS, prefix="🚀 أول تنبيه اليوم\n")
         return
-    if now.weekday() >= 5 or not (DAILY_AT_NY <= (now.hour, now.minute) < DAILY_UNTIL_NY):
+    local = pd.Timestamp.now(tz=LOCAL_TZ)
+    lday = str(local.date())
+    if local.weekday() >= 5 or not (DAILY_AT_LOCAL <= (local.hour, local.minute) < DAILY_UNTIL_LOCAL):
         return
-    if st.get("day") == day:
+    if st.get("day") == lday:
         return
-    st["day"] = day
+    st["day"] = lday
     _save_state(st)
     send_report(SYMBOLS)
 
