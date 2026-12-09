@@ -62,6 +62,9 @@ SEND_ON_START = True             # True = يرسل التقرير أول ما ي
 START_ID = "1"                   # غيّر الرقم عشان يعيد الإرسال بعد الرفع حتى لو انرسل اليوم
 DAILY_AT_NY = (8, 30)            # التقرير اليومي من 8:30 الصبح نيويورك
 DAILY_UNTIL_NY = (16, 0)         # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
+RIYADH_TZ = "Asia/Riyadh"
+RIYADH_AT = (12, 0)              # تقرير إضافي 12:00 ظهراً بتوقيت الرياض (9:00 UTC)
+RIYADH_UNTIL = (12, 30)          # لو فات الوقت بأكثر من 30 دقيقة ما يرسل
 STATE_FILE = os.path.join(DATA_DIR, "gamma_scanner_state.txt")
 
 GAMMA_MAX_DTE = 30               # الانتهاءات من اليوم إلى كذا يوم
@@ -521,6 +524,13 @@ def maybe_send(first=False):
         _save_state(st)                                  # ما يلغي التقرير اليومي 8:30
         send_report(SYMBOLS, prefix="🚀 أول تنبيه اليوم\n")
         return
+    rnow = pd.Timestamp.now(tz=RIYADH_TZ)
+    if (now.weekday() < 5 and RIYADH_AT <= (rnow.hour, rnow.minute) < RIYADH_UNTIL
+            and st.get("riyadh_day") != str(rnow.date())):
+        st["riyadh_day"] = str(rnow.date())
+        _save_state(st)
+        send_report(SYMBOLS)
+        return
     if now.weekday() >= 5 or not (DAILY_AT_NY <= (now.hour, now.minute) < DAILY_UNTIL_NY):
         return
     if st.get("day") == day:
@@ -561,7 +571,11 @@ def main():
     _load_chats()
     discover_groups()
     log(f"سكنر القاما: {', '.join(SYMBOLS)} | التنبيهات لـ {len(CHATS)} محادثة")
-    maybe_send(first=True)
+    if os.environ.get("SEND_REPORT_ON_START") == "1":
+        send_report(SYMBOLS)                             # إرسال فوري عند التشغيل بطلب
+        maybe_send()
+    else:
+        maybe_send(first=True)
     while True:
         try:
             discover_groups()
