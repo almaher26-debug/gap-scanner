@@ -63,8 +63,8 @@ START_ID = "1"                   # غيّر الرقم عشان يعيد الإ�
 DAILY_AT_NY = (8, 30)            # التقرير اليومي من 8:30 الصبح نيويورك
 DAILY_UNTIL_NY = (16, 0)         # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
 RIYADH_TZ = "Asia/Riyadh"
-RIYADH_AT = (12, 0)              # تقرير إضافي 12:00 ظهراً بتوقيت الرياض (9:00 UTC)
-RIYADH_UNTIL = (12, 30)          # لو فات الوقت بأكثر من 30 دقيقة ما يرسل
+EXTRA_RIYADH_TIMES = [(5, 0), (14, 0)]   # تقارير إضافية كل يوم (حتى الويكند) 5:00 و 14:00 الرياض
+EXTRA_WINDOW_MIN = 30            # لو فات الوقت بأكثر من 30 دقيقة ما يرسل
 STATE_FILE = os.path.join(DATA_DIR, "gamma_scanner_state.txt")
 
 GAMMA_MAX_DTE = 30               # الانتهاءات من اليوم إلى كذا يوم
@@ -525,12 +525,14 @@ def maybe_send(first=False):
         send_report(SYMBOLS, prefix="🚀 أول تنبيه اليوم\n")
         return
     rnow = pd.Timestamp.now(tz=RIYADH_TZ)
-    if (now.weekday() < 5 and RIYADH_AT <= (rnow.hour, rnow.minute) < RIYADH_UNTIL
-            and st.get("riyadh_day") != str(rnow.date())):
-        st["riyadh_day"] = str(rnow.date())
-        _save_state(st)
-        send_report(SYMBOLS)
-        return
+    for h, m in EXTRA_RIYADH_TIMES:
+        key = f"riyadh_{h:02d}{m:02d}"
+        mins = (rnow.hour * 60 + rnow.minute) - (h * 60 + m)
+        if 0 <= mins < EXTRA_WINDOW_MIN and st.get(key) != str(rnow.date()):
+            st[key] = str(rnow.date())
+            _save_state(st)
+            send_report(SYMBOLS)
+            return
     if now.weekday() >= 5 or not (DAILY_AT_NY <= (now.hour, now.minute) < DAILY_UNTIL_NY):
         return
     if st.get("day") == day:
