@@ -57,11 +57,11 @@
     - كل يوم سوق بعد الإغلاق (4:20 العصر نيويورك): أقصى 10 تنبيهات لكل قسم، كل تنبيه معه صورة شارت يومي
     - ENABLE_DSWP = False يطفيه | --dswptest تجربة بدون نت | --dswpnow [--send] [IONQ ...] على آخر شمعة
 
-(20) سحب سيولة الاثنين يوم الثلاثاء - فريم 15 دقيقة - قائمة MONTUE_SYMBOLS (59 سهم) (3 ديسمبر 2026)
-    - مستويات الاثنين من الجلسة الرسمية، والرصد من إغلاق الاثنين لين إغلاق الثلاثاء (بدون فلتر اتجاه)
-    - 🟢 يسحب قاع الاثنين (ذيل تحته وإغلاق فوقه) ← شمعة 15 دقيقة قوية تقفل فوق قمة الحركة اللي سحبت → كول
-    - 🔴 يسحب قمة الاثنين (ذيل فوقها وإغلاق تحتها) ← شمعة 15 دقيقة قوية تقفل تحت قاع الحركة اللي سحبت → بوت
-    - الشمعة القوية: بلون الاتجاه وجسمها ≥ MONTUE_STRONG_ATR × ATR(14) | إغلاق 15 دقيقة برا مستوى الاثنين يلغي
+(20) سحب سيولة الاثنين يوم الثلاثاء - فريم ساعة - قائمة MONTUE_SYMBOLS (59 سهم) (12 ديسمبر 2026)
+    - مستويات الاثنين من الجلسة الرسمية، والرصد من إغلاق الاثنين لين إغلاق الثلاثاء (يشمل البري والأفتر)
+    - 🟢 السعر يسحب قاع الاثنين (ينزل تحته) ← بعدها شمعة ساعة تقفل بجسمها كامل فوق قمة الاثنين → كول
+    - 🔴 السعر يسحب قمة الاثنين (يطلع فوقها) ← بعدها شمعة ساعة تقفل بجسمها كامل تحت قاع الاثنين → بوت
+    - "الجسم كامل": الافتتاح والإغلاق الاثنين فوق القمة (أو تحت القاع)
     - تنبيه واحد لكل سهم لكل جهة بالأسبوع | ENABLE_MONTUE = False يطفيه | --montuetest تجربة بدون نت
 
 (11) سحب قمة الجمعة يوم الاثنين ثم سحب دعم الأسبوع السابق (فريم 4 ساعات) → كول
@@ -266,12 +266,11 @@ FRIHI_SEP = "\n\n━━━━━━━━━━━━\n\n"     # الفاصل ب
 FRIHI_GAMMA = True                     # يضيف القاما لكل سهم (جدار الكول والبوت، الانقلاب، الصافي) | False = بدون
 FRIHI_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "frihi_state.txt")
 
-# ---- (20) سحب سيولة الاثنين يوم الثلاثاء - فريم 15 دقيقة (3 ديسمبر 2026) ----
-#   بدون فلتر اتجاه: سحب قاع الاثنين → كول | سحب قمة الاثنين → بوت (الجهتين تنفحص)
+# ---- (20) سحب سيولة الاثنين يوم الثلاثاء - فريم ساعة (12 ديسمبر 2026، بدل نسخة 15 دقيقة) ----
 #   قمة وقاع الاثنين: الجلسة الرسمية (9:30-4 نيويورك) | لو الاثنين عطلة ما يفحص
 #   الرصد: من إغلاق الاثنين (4 العصر نيويورك) لين إغلاق الثلاثاء (4 العصر) — يشمل أفتر الاثنين وبري الثلاثاء
-#   الكسر: شمعة 15 دقيقة قوية تقفل ورا طرف الحركة اللي سحبت (نفس SWING_LOOKBACK_H)
-#   أي إغلاق 15 دقيقة برا مستوى الاثنين (تحت القاع / فوق القمة) يلغي السهم لين إغلاق الثلاثاء
+#   🟢 يسحب قاع الاثنين ← شمعة ساعة تقفل بجسمها كامل فوق قمة الاثنين → كول
+#   🔴 يسحب قمة الاثنين ← شمعة ساعة تقفل بجسمها كامل تحت قاع الاثنين → بوت
 ENABLE_MONTUE = True               # True = شغال | False = مطفي
 MONTUE_SYMBOLS = ([s.strip().upper() for s in os.environ.get("MONTUE_SYMBOLS", "").split(",") if s.strip()] or [
     "NVDA", "AVGO", "META", "TSLA", "SPCX", "AMD", "LITE", "AAPL", "UNH", "MU",
@@ -282,10 +281,8 @@ MONTUE_SYMBOLS = ([s.strip().upper() for s in os.environ.get("MONTUE_SYMBOLS", "
     "TSM", "BA",
     "IDXX", "COST", "APP", "IONQ", "INFQ", "TEM", "NET",   # (5 ديسمبر 2026)
 ])
-MONTUE_STRONG_ATR = 1.0            # شمعة الكسر القوية: جسمها ≥ كذا × ATR فريم 15 دقيقة | 0 = أي إغلاق يكفي
-MONTUE_ATR_LEN = 14
-MONTUE_WICK_ONLY = True            # True = شمعة السحب افتتاحها وإغلاقها بجهة المستوى (الذيل بس) | False = الإغلاق بس
-MONTUE_EVERY_MIN = 5               # كل كم دقيقة يفحص يوم الثلاثاء
+MONTUE_FRAME_MIN = 60              # فريم السحب والإغلاق: ساعة
+MONTUE_EVERY_MIN = 5               # كل كم دقيقة يفحص (الشمعة تنفحص أول ما تقفل)
 
 # ---- (19) سحب سيولة قاع/قمة سوينق - فريم يومي - الأسهم الأمريكية 2 مليار وفوق ----
 #   🟢 صاعد: قاع سوينق (أوطى من الشموع اللي قبله وبعده) ← السعر صعد بعده ← آخر شمعة يومية مقفلة
@@ -1441,7 +1438,7 @@ def scan_pwl_4h(symbols, sent):
         log(f"[{datetime.now():%H:%M}] سحب السيولة (شهري 4 ساعات + أسبوعي ساعة + يومي 15 دقيقة): {hits} تنبيه")
 
 
-# ================== (20) سحب سيولة الاثنين يوم الثلاثاء - فريم 15 دقيقة ==================
+# ================== (20) سحب سيولة الاثنين يوم الثلاثاء - فريم ساعة ==================
 def monday_rth_levels(df, monday):
     """قمة وقاع الاثنين من الجلسة الرسمية (9:30-4 نيويورك). {"low": (القاع، اليوم), "high": ...} أو None."""
     rth = df.between_time("09:30", "15:59")
@@ -1469,93 +1466,68 @@ def montue_window(now):
     return mon.date(), start, end
 
 
-def _atr(c, n):
-    h, l, pc = c["High"].astype(float), c["Low"].astype(float), c["Close"].astype(float).shift(1)
-    tr = pd.concat([h - l, (h - pc).abs(), (l - pc).abs()], axis=1).max(axis=1)
-    return tr.rolling(n, min_periods=1).mean()
-
-
-def montue_confirm(c, lvl, start, side, end=None):
-    """c = شموع 15 دقيقة (فيها أيام قبل عشان ATR). أول سحب لمستوى الاثنين من start (إغلاق الاثنين) لين end (إغلاق الثلاثاء)،
-    وبعده أول شمعة قوية تقفل ورا طرف الحركة اللي سحبت. إغلاق برا المستوى قبل الكسر = يلغي.
-    يرجع التفاصيل (آخر شمعة لازم تكون الكسر عشان ما يعيد تنبيه قديم) أو None."""
-    hi_side = side == "high"
+def montue_confirm(c, lv, start, side, end=None):
+    """c = شموع ساعة مقفلة، lv = مستويات الاثنين.
+    side="low":  أول شمعة تنزل تحت قاع الاثنين (سحب) ← أول شمعة ساعة جسمها كامل فوق قمة الاثنين → كول
+    side="high": أول شمعة تطلع فوق قمة الاثنين (سحب) ← أول شمعة ساعة جسمها كامل تحت قاع الاثنين → بوت
+    التنبيه بس لو آخر شمعة مقفلة هي أول إغلاق بالشرط (عشان ما يعيد تنبيه قديم). يرجع التفاصيل أو None."""
+    lo, hi = lv["low"][0], lv["high"][0]
+    bull = side == "low"
+    c = c[c.index >= start]
     if end is not None:
         c = c[c.index < end]
-    atr = _atr(c, MONTUE_ATR_LEN).shift(1)              # ATR قبل شمعة الكسر
-    day = c[c.index >= start]
-    if day.empty:
+    if c.empty:
         return None
-    fn = check_pwh_1h if hi_side else check_pwl_1h
-    _SWING_MINS[0] = 15
-    r = None
-    for si in range(len(day)):                          # أول شمعة سحب
-        cl = float(day["Close"].iloc[si])
-        r = fn(day.iloc[:si + 1], lvl, start, wick_only=MONTUE_WICK_ONLY)
-        if r:
-            break
-        if (cl > lvl) if hi_side else (cl < lvl):
-            return None                                 # قفل برا المستوى قبل السحب = انلغى
-    if not r:
+    lows, highs = c["Low"].astype(float), c["High"].astype(float)
+    swept = (lows < lo) if bull else (highs > hi)
+    if not swept.any():
         return None
-    ref = _swing_ref(day, start, day.index[si], r["end"], side)
-    far = r["high"] if hi_side else r["low"]
-    after = day[day.index >= r["end"]]
-    for j in range(len(after)):
-        k = after.iloc[j]
-        ko, kh, kl, kc = float(k["Open"]), float(k["High"]), float(k["Low"]), float(k["Close"])
-        if (kc > lvl) if hi_side else (kc < lvl):
-            return None                                 # قفل برا مستوى الاثنين = انلغى
-        far = max(far, kh) if hi_side else min(far, kl)
-        if not ((kc < ref) if hi_side else (kc > ref)):
-            continue
-        a = float(atr.loc[after.index[j]]) if not pd.isna(atr.loc[after.index[j]]) else 0.0
-        body = abs(kc - ko)
-        colored = kc < ko if hi_side else kc > ko
-        if not colored or (MONTUE_STRONG_ATR > 0 and (a <= 0 or body < MONTUE_STRONG_ATR * a)):
-            continue                                    # كسر ضعيف: ننتظر شمعة قوية
-        if j != len(after) - 1:
-            return None                                 # الكسر صار قبل (انرسل أو فات وقته)
-        r = dict(r)
-        r.update({"sweep_start": day.index[si], "start": after.index[j], "end": k["end"],
-                  "confirm_close": kc, "swing_ref": ref, "far": far,
-                  "body_atr": body / a if a > 0 else None})
-        return r
-    return None
+    si = int(swept.values.argmax())                     # أول شمعة سحب
+    after = c.iloc[si:]
+    o, cl = after["Open"].astype(float), after["Close"].astype(float)
+    ok = (pd.concat([o, cl], axis=1).min(axis=1) > hi) if bull else (pd.concat([o, cl], axis=1).max(axis=1) < lo)
+    if not ok.any():
+        return None
+    j = int(ok.values.argmax())                         # أول إغلاق بجسم كامل ورا المستوى
+    if j != len(after) - 1:
+        return None                                     # صار قبل (انرسل أو فات وقته)
+    k = after.iloc[j]
+    seg = after.iloc[:j + 1]
+    sweep_ext = float(seg["Low"].astype(float).min()) if bull else float(seg["High"].astype(float).max())
+    lvl = lo if bull else hi
+    return {"sweep_start": c.index[si], "start": after.index[j], "end": k["end"],
+            "open": float(k["Open"]), "confirm_close": float(k["Close"]),
+            "sweep_ext": sweep_ext, "depth": abs(lvl - sweep_ext) / lvl * 100}
 
 
 def montue_message(t, side, lv, r):
-    hi_side = side == "high"
+    lo, hi = lv["low"][0], lv["high"][0]
     t0 = pd.Timestamp(r["sweep_start"]).tz_convert(LOCAL_TZ)
     t1 = pd.Timestamp(r["start"]).tz_convert(LOCAL_TZ)
-    lvl, other = (lv["high"][0], lv["low"][0]) if hi_side else (lv["low"][0], lv["high"][0])
-    strong = f" | جسمها {r['body_atr']:.1f}× ATR" if r.get("body_atr") else ""
-    if hi_side:
-        lines = [f"🔴 سحب سيولة قمة الاثنين (إغلاق الاثنين ← إغلاق الثلاثاء) — فريم 15 دقيقة",
+    body_lo, body_hi = sorted((r["open"], r["confirm_close"]))
+    if side == "low":
+        lines = ["🟢 سحب قاع الاثنين ثم إغلاق فوق قمة الاثنين — فريم ساعة",
                  f"السهم: ${t}",
-                 f"قمة الاثنين (الجلسة الرسمية): {lvl:.2f}",
-                 f"أعلى سعر بالسحب: {r['high']:.2f}  (+{r['depth']:.2f}% فوق القمة)",
-                 f"✅ الكسر: شمعة 15 دقيقة قوية قفلت تحت قاع الحركة اللي سحبت ({r['confirm_close']:.2f} < {r['swing_ref']:.2f}){strong}",
-                 "📉 الاتجاه المتوقع: بوت (هبوط)",
-                 f"🛑 الوقف: أعلى قمة بعد السحب {r['far']:.2f}",
-                 f"🎯 الهدف: قاع الاثنين {other:.2f}",
-                 f"❌ إغلاق 15 دقيقة فوق قمة الاثنين {lvl:.2f} يلغي الهبوط"]
-    else:
-        lines = [f"🟢 سحب سيولة قاع الاثنين (إغلاق الاثنين ← إغلاق الثلاثاء) — فريم 15 دقيقة",
-                 f"السهم: ${t}",
-                 f"قاع الاثنين (الجلسة الرسمية): {lvl:.2f}",
-                 f"أقل سعر بالسحب: {r['low']:.2f}  (-{r['depth']:.2f}% تحت القاع)",
-                 f"✅ الكسر: شمعة 15 دقيقة قوية قفلت فوق قمة الحركة اللي سحبت ({r['confirm_close']:.2f} > {r['swing_ref']:.2f}){strong}",
+                 f"قاع الاثنين: {lo:.2f} | قمة الاثنين: {hi:.2f}",
+                 f"أقل سعر بالسحب: {r['sweep_ext']:.2f}  (-{r['depth']:.2f}% تحت القاع)",
+                 f"✅ شمعة ساعة قفلت بجسمها كامل فوق قمة الاثنين (الجسم {body_lo:.2f} - {body_hi:.2f} > {hi:.2f})",
                  "📈 الاتجاه المتوقع: كول (صعود)",
-                 f"🛑 الوقف: أوطى قاع بعد السحب {r['far']:.2f}",
-                 f"🎯 الهدف: قمة الاثنين {other:.2f}",
-                 f"❌ إغلاق 15 دقيقة تحت قاع الاثنين {lvl:.2f} يلغي الصعود"]
-    lines += [f"شمعة السحب: {t0:%Y-%m-%d %H:%M} (توقيتك)", f"وقت الكسر: {t1:%Y-%m-%d %H:%M} (توقيتك)"]
+                 f"🛑 الوقف: تحت قاع السحب {r['sweep_ext']:.2f}"]
+    else:
+        lines = ["🔴 سحب قمة الاثنين ثم إغلاق تحت قاع الاثنين — فريم ساعة",
+                 f"السهم: ${t}",
+                 f"قمة الاثنين: {hi:.2f} | قاع الاثنين: {lo:.2f}",
+                 f"أعلى سعر بالسحب: {r['sweep_ext']:.2f}  (+{r['depth']:.2f}% فوق القمة)",
+                 f"✅ شمعة ساعة قفلت بجسمها كامل تحت قاع الاثنين (الجسم {body_lo:.2f} - {body_hi:.2f} < {lo:.2f})",
+                 "📉 الاتجاه المتوقع: بوت (هبوط)",
+                 f"🛑 الوقف: فوق قمة السحب {r['sweep_ext']:.2f}"]
+    lines += [f"شمعة السحب: {t0:%Y-%m-%d %H:%M} (توقيتك)", f"شمعة الإغلاق: {t1:%Y-%m-%d %H:%M} (توقيتك)"]
     return "\n".join(lines)
 
 
 def scan_montue(symbols, sent, now=None):
-    """(20) من إغلاق الاثنين لين إغلاق الثلاثاء: سحب قاع الاثنين (كول) أو قمة الاثنين (بوت) + كسر قوي 15 دقيقة."""
+    """(20) من إغلاق الاثنين لين إغلاق الثلاثاء: سحب قاع الاثنين + إغلاق ساعة بجسم كامل فوق قمته (كول)،
+    أو سحب قمة الاثنين + إغلاق ساعة بجسم كامل تحت قاعه (بوت)."""
     now = now or pd.Timestamp.now(tz=NY)
     win = montue_window(now)
     if not win:
@@ -1568,12 +1540,12 @@ def scan_montue(symbols, sent, now=None):
             lv = monday_rth_levels(df, monday)
             if not lv:                                       # الاثنين عطلة / ما فيه بيانات
                 continue
-            c = only_closed(to_frame(df, 15, session=(4 * 60, 20 * 60)), df.index.max(), now)
+            c = only_closed(to_frame(df, MONTUE_FRAME_MIN, session=(4 * 60, 20 * 60)), df.index.max(), now)
             for side in ("low", "high"):
-                key = f"{t}-montue-{side}-{monday:%Y%m%d}"   # تنبيه واحد لكل سهم لكل جهة بالأسبوع
+                key = f"{t}-montue1h-{side}-{monday:%Y%m%d}"   # تنبيه واحد لكل سهم لكل جهة بالأسبوع
                 if key in sent:
                     continue
-                r = montue_confirm(c, lv[side][0], start, side, end)
+                r = montue_confirm(c, lv, start, side, end)
                 if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > PWL_MAX_ALERT_DELAY_MIN:
                     continue
                 sent.add(key)
@@ -1584,7 +1556,7 @@ def scan_montue(symbols, sent, now=None):
         except Exception as e:
             log(f"سحب الاثنين: {t}: خطأ - {e}")
     free_memory()
-    log(f"[{datetime.now():%H:%M}] سحب الاثنين (إغلاق الاثنين ← إغلاق الثلاثاء): {len(symbols)} سهم — {hits} تنبيه")
+    log(f"[{datetime.now():%H:%M}] سحب الاثنين ساعة (إغلاق الاثنين ← إغلاق الثلاثاء): {len(symbols)} سهم — {hits} تنبيه")
     return hits
 
 
@@ -1592,16 +1564,15 @@ def montue_self_test():
     """python gap_scanner.py --montuetest — يجرب (20) بدون نت."""
     ny = ZoneInfo(NY)
     mon_d = datetime(2026, 11, 30).date()
-    # نافذة الرصد: من إغلاق الاثنين لين إغلاق الثلاثاء
     assert montue_window(pd.Timestamp("2026-11-30 15:00", tz=ny)) is None
     w = montue_window(pd.Timestamp("2026-11-30 17:00", tz=ny))
     assert w and w[0] == mon_d and w[1] == pd.Timestamp("2026-11-30 16:00", tz=ny)
     assert montue_window(pd.Timestamp("2026-12-01 10:00", tz=ny))
     assert montue_window(pd.Timestamp("2026-12-01 17:00", tz=ny)) is None
     assert montue_window(pd.Timestamp("2026-12-02 10:00", tz=ny)) is None
-    print("✅ الرصد: الاثنين قبل الإغلاق ✗ | أفتر الاثنين ✓ | الثلاثاء ✓ | بعد إغلاق الثلاثاء ✗ | الأربعاء ✗")
+    print("✅ الرصد: أفتر الاثنين ✓ | الثلاثاء ✓ | قبل إغلاق الاثنين ✗ | بعد إغلاق الثلاثاء ✗ | الأربعاء ✗")
 
-    # الاثنين 30 نوفمبر (الرسمية): قاع 99 وقمة 101 | البري والأفتر ما يدخلون بالمستويات
+    # الاثنين 30 نوفمبر (الرسمية): قاع 99 وقمة 101
     idx = pd.date_range("2026-11-30 04:00", "2026-12-01 19:45", freq="15min", tz=ny)
     raw = pd.DataFrame({"Open": 100.0, "High": 100.5, "Low": 99.5, "Close": 100.0}, index=idx)
     raw = raw[(raw.index.hour >= 4) & (raw.index.hour < 20)]
@@ -1610,7 +1581,6 @@ def montue_self_test():
     raw.loc[pd.Timestamp("2026-11-30 06:00", tz=ny), "Low"] = 97.0    # بري = ما يدخل
     lv = monday_rth_levels(raw, mon_d)
     assert lv["low"][0] == 99.0 and lv["high"][0] == 101.0, lv
-    print(f"✅ مستويات الاثنين (الرسمية بس): قاع {lv['low'][0]} | قمة {lv['high'][0]}")
     start, end = pd.Timestamp("2026-11-30 16:00", tz=ny), pd.Timestamp("2026-12-01 16:00", tz=ny)
 
     def frames(bars, upto):
@@ -1618,39 +1588,37 @@ def montue_self_test():
         for ts, o, h, l, c in bars:
             d.loc[pd.Timestamp(ts, tz=ny), OHLC] = [o, h, l, c]
         d = d[d.index < pd.Timestamp(upto, tz=ny)]
-        return to_frame(d, 15, session=(4 * 60, 20 * 60))
+        return to_frame(d, 60, session=(4 * 60, 20 * 60))
 
-    sweep = [("2026-12-01 10:00", 99.6, 99.7, 98.6, 99.4),          # سحب قاع الاثنين بالذيل
-             ("2026-12-01 10:15", 99.4, 99.9, 99.3, 99.8)]
-    weak = sweep + [("2026-12-01 10:30", 99.8, 100.7, 99.7, 100.6)]   # فوق القمة بس جسمها ضعيف
-    strong = weak + [("2026-12-01 10:45", 100.4, 102.0, 100.3, 101.9)]
-    assert montue_confirm(frames(weak, "2026-12-01 10:45"), 99.0, start, "low", end) is None
-    r = montue_confirm(frames(strong, "2026-12-01 11:00"), 99.0, start, "low", end)
-    assert r and r["confirm_close"] == 101.9 and r["far"] == 98.6, r
-    print(f"✅ صاعد: سحب قاع الاثنين ← شمعة ضعيفة ما تكفي ← شمعة قوية قفلت {r['confirm_close']} = كول")
-    shut = sweep[:1] + [("2026-12-01 10:15", 99.4, 99.5, 98.5, 98.8)] + strong[2:]
-    assert montue_confirm(frames(shut, "2026-12-01 11:00"), 99.0, start, "low", end) is None
-    print("✅ صاعد: إغلاق 15 دقيقة تحت قاع الاثنين = يلغي")
-    assert montue_confirm(frames(strong + [("2026-12-01 11:00", 101.9, 102, 101.5, 101.8)], "2026-12-01 11:15"),
-                          99.0, start, "low", end) is None
-    print("✅ الكسر القديم ما يتكرر")
-    # السحب في أفتر الاثنين والكسر في بري الثلاثاء = ينحسب
-    ah = [("2026-11-30 17:00", 99.6, 99.7, 98.7, 99.3), ("2026-12-01 07:00", 99.4, 101.2, 99.3, 101.1)]
-    ra = montue_confirm(frames(ah, "2026-12-01 07:15"), 99.0, start, "low", end)
-    assert ra and ra["confirm_close"] == 101.1, ra
-    print("✅ سحب بأفتر الاثنين + كسر ببري الثلاثاء = تنبيه")
-    # سحب قبل إغلاق الاثنين ما ينحسب | بعد إغلاق الثلاثاء ما ينحسب
-    pre = [("2026-11-30 15:00", 99.6, 99.7, 98.7, 99.3), ("2026-11-30 15:15", 99.4, 101.2, 99.3, 101.1)]
-    assert montue_confirm(frames(pre, "2026-11-30 15:30"), 99.0, start, "low", end) is None
-    late = [("2026-12-01 16:30", 99.6, 99.7, 98.7, 99.3), ("2026-12-01 16:45", 99.4, 101.2, 99.3, 101.1)]
-    assert montue_confirm(frames(late, "2026-12-01 17:00"), 99.0, start, "low", end) is None
-    print("✅ قبل إغلاق الاثنين / بعد إغلاق الثلاثاء = ما ينحسب")
+    def hour(t0, o, h, l, c):                           # شمعة ساعة من 4 شموع ربع ساعة
+        ts = pd.Timestamp(t0, tz=ny)
+        mid = (o + c) / 2
+        return [(str(ts.tz_localize(None)), o, max(o, mid), min(o, mid), mid),
+                (str((ts + pd.Timedelta(minutes=15)).tz_localize(None)), mid, h, l, mid),
+                (str((ts + pd.Timedelta(minutes=30)).tz_localize(None)), mid, max(mid, c), min(mid, c), mid),
+                (str((ts + pd.Timedelta(minutes=45)).tz_localize(None)), mid, max(mid, c), min(mid, c), c)]
 
-    bear = [("2026-12-01 10:00", 100.4, 101.4, 100.3, 100.6),        # سحب قمة الاثنين بالذيل
-            ("2026-12-01 10:15", 100.6, 100.7, 98.8, 98.9)]          # قوية تحت قاع الحركة
-    rb = montue_confirm(frames(bear, "2026-12-01 10:30"), 101.0, start, "high", end)
-    assert rb and rb["far"] == 101.4, rb
-    print(f"✅ هابط: سحب قمة الاثنين ← شمعة قوية قفلت {rb['confirm_close']} = بوت")
+    sweep = hour("2026-12-01 09:00", 99.6, 99.8, 98.6, 99.5)                 # سحب قاع الاثنين
+    wick = sweep + hour("2026-12-01 10:00", 100.5, 101.8, 100.4, 101.5)       # الافتتاح تحت القمة = الجسم مو كامل
+    full = wick + hour("2026-12-01 11:00", 101.3, 102.5, 101.2, 102.2)        # الجسم كامل فوق 101
+    assert montue_confirm(frames(wick, "2026-12-01 11:00"), lv, start, "low", end) is None
+    r = montue_confirm(frames(full, "2026-12-01 12:00"), lv, start, "low", end)
+    assert r and r["confirm_close"] == 102.2 and r["sweep_ext"] == 98.6, r
+    print("✅ صاعد: سحب قاع ← جسم مو كامل ✗ ← جسم كامل فوق قمة الاثنين = كول")
+    more = full + hour("2026-12-01 12:00", 102.2, 102.8, 102.0, 102.6)
+    assert montue_confirm(frames(more, "2026-12-01 13:00"), lv, start, "low", end) is None
+    print("✅ الشمعة اللي بعدها ما تعيد التنبيه")
+    nosweep = hour("2026-12-01 11:00", 101.3, 102.5, 101.2, 102.2)
+    assert montue_confirm(frames(nosweep, "2026-12-01 12:00"), lv, start, "low", end) is None
+    print("✅ إغلاق فوق القمة بدون سحب القاع = ما فيه تنبيه")
+    pre = hour("2026-11-30 14:00", 99.6, 99.8, 98.6, 99.5)                    # سحب قبل إغلاق الاثنين
+    assert montue_confirm(frames(pre + hour("2026-12-01 11:00", 101.3, 102.5, 101.2, 102.2), "2026-12-01 12:00"),
+                          lv, start, "low", end) is None
+    print("✅ سحب قبل إغلاق الاثنين ما ينحسب")
+    bear = hour("2026-12-01 09:00", 100.4, 101.5, 100.3, 100.6) + hour("2026-12-01 10:00", 98.8, 98.9, 98.0, 98.2)
+    rb = montue_confirm(frames(bear, "2026-12-01 11:00"), lv, start, "high", end)
+    assert rb and rb["sweep_ext"] == 101.5, rb
+    print("✅ هابط: سحب قمة الاثنين ← جسم كامل تحت قاع الاثنين = بوت")
     print()
     print(montue_message("TEST", "low", lv, r))
     print()
@@ -5103,7 +5071,7 @@ def main():
         if ENABLE_FRIHI:
             pw4h_txt += " + قائمة الاثنين (سحب قمة الجمعة وإغلاق تحتها، بعد الإغلاق)"
         if ENABLE_MONTUE:
-            pw4h_txt += f" + سحب سيولة الاثنين يوم الثلاثاء 15 دقيقة ({len(MONTUE_SYMBOLS)} سهم)"
+            pw4h_txt += f" + سحب سيولة الاثنين يوم الثلاثاء فريم ساعة، إغلاق بجسم كامل ({len(MONTUE_SYMBOLS)} سهم)"
         if ENABLE_DSWP:
             pw4h_txt += (f" + سحب قاع/قمة سوينق يومي ({DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق، "
                          f"أقصى {DSWP_MAX_PER_SIDE} لكل قسم مع صورة، بعد الإغلاق)")
@@ -5151,7 +5119,7 @@ def main():
             scan_pwl_4h(list(WATCH_SYMBOLS), gap_sent)
             pwl_last = time.time()
 
-        # (20) سحب سيولة الاثنين يوم الثلاثاء - فريم 15 دقيقة - كل 5 دقايق وقت السوق
+        # (20) سحب سيولة الاثنين يوم الثلاثاء - فريم ساعة - يفحص كل 5 دقايق وقت السوق
         if ENABLE_MONTUE and (once or us_market_open()) \
                 and time.time() - montue_last >= MONTUE_EVERY_MIN * 60:
             try:
