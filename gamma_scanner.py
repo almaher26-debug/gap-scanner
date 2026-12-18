@@ -55,7 +55,7 @@ LOOP_SLEEP_SEC = 30
 
 # الأسهم: أو متغير GAMMA_SYMBOLS في Railway (بينها فاصلة)
 SYMBOLS = [s.strip().upper() for s in os.environ.get("GAMMA_SYMBOLS", "").split(",") if s.strip()] or [
-    "AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL",
+    "AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "MU",
 ]
 
 SEND_ON_START = True             # True = يرسل التقرير أول ما يشتغل (لو ما انرسل اليوم)
