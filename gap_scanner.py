@@ -87,6 +87,14 @@
     - بالتنبيه: العقد، العدد والسعر، البريميوم، بيد/أسك، سعر السهم، داخل/خارج المال، العقود المفتوحة
     - وقت السوق بس (9:25 - 4:15 نيويورك) | ENABLE_FLOW = False يطفيه | --flowtest تجربة بدون نت
 
+(22) صفقات الدارك بول الكبيرة - أسهم MONTUE_SYMBOLS (59 سهم) - من ألباكا (19 ديسمبر 2026)
+    - صفقة تنفذت خارج البورصات (رمز البورصة D = FINRA TRF) قيمتها 5 مليون$ وفوق (DP_MIN_NOTIONAL)
+      وأكبر من كل اللي انرسل للسهم اليوم | أقصى 3 لكل سهم و40 للقسم كله باليوم
+    - الجهة (شراء/بيع) تقدير من سعر الصفقة مقابل البيد/الأسك وقت التنفيذ
+    - 📍 تجميع: صفقات دارك بول كبيرة عند نفس السعر مجموعها باليوم 25 مليون$ وفوق (DP_LEVEL_MIN) - تنبيه واحد لكل سعر
+    - وقت السوق الرسمي بس، والفحص متأخر دقيقة (الصفقات تتبلّغ متأخر)
+    - DARKPOOL=0 في Railway يطفيه | DP_SYMBOLS لقائمة ثانية | --dptest تجربة بدون نت
+
 (18) CISD مع سحب سيولة وفير فاليو قاب - فريم 15 دقيقة - قائمة المراقبة (WATCH_SYMBOLS)
     - 🟢 شمعتين حمراء أو أكثر، سحب تحت قاع الشموع اللي قبلها، صعود فيه FVG، وإغلاق فوق افتتاح أول حمراء
     - 🔴 نفس الشي بالعكس | وقت السوق الرسمي بس | التنبيه بعد إغلاق الشمعة بأقل من دقيقة (ألباكا SIP)
@@ -193,8 +201,8 @@ PW4H_WICK_ONLY = True  # True = الذيل بس يكسر المستوى، الا
 #   المقاومة: شمعة ساعة ذيلها بس طلع فوق قمة اليوم السابق، وافتتاحها وإغلاقها تحتها → بوت
 #   قمة وقاع اليوم السابق من بري + ماركت + أفتر (4 الفجر - 8 بالليل نيويورك) بدون الليلي
 #   شموع الساعة من 4 الفجر لين 8 بالليل | تنبيه واحد لكل سهم باليوم لكل جهة | يفحص مع (1ك-2) كل 5 دقايق
-ENABLE_PDL_1H = True   # الدعم: True = شغال | False = مطفي
-ENABLE_PDH_1H = True   # المقاومة: True = شغال | False = مطفي
+ENABLE_PDL_1H = False  # مطفي (19 ديسمبر 2026) | الدعم: True = شغال
+ENABLE_PDH_1H = False  # مطفي (19 ديسمبر 2026) | المقاومة: True = شغال
 PD1H_WICK_ONLY = True  # True = الذيل بس يكسر المستوى (الافتتاح والإغلاق بجهته) | False = الإغلاق بس
 
 # ---- شروط سحب السيولة (2 ديسمبر 2026) - (1ك-2) الأسبوعي و(1ي) اليومي ----
@@ -231,7 +239,7 @@ WEEKLY_LVL_TOL_PCT = 0.3         # "وصل للمستوى": طرف السحب ع
 #   🟢 سحب قاع أمس: ذيلها نزل تحت قاع أمس وقفلت فوقه → كول (الهدف قمة أمس)
 #   🔴 سحب قمة أمس: ذيلها طلع فوق قمة أمس وقفلت تحتها → بوت (الهدف قاع أمس)
 #   قائمة وحدة مجمعة كل يوم سوق بعد الإغلاق، + قائمة أول ما يشتغل البوت (آخر شمعة يومية مقفلة)
-ENABLE_PD1D = True                # True = شغال | False = مطفي
+ENABLE_PD1D = False               # مطفي (19 ديسمبر 2026) | True = يرجع
 PD1D_LOW = True                   # سحب قاع أمس (كول)
 PD1D_HIGH = True                  # سحب قمة أمس (بوت)
 PD1D_WICK_ONLY = True             # True = الافتتاح كمان بجهة المستوى (الذيل بس اللي كسر) | False = الإغلاق بس
@@ -368,7 +376,7 @@ SWEEP_CHART = True               # صورة شارت 4 ساعات مع تنبي�
 # ---- (15) تقرير القاما اليومي - مراكز صناع السوق + أكثر سترايك عليه سيولة ----
 #   مرة كل يوم سوق قبل الافتتاح (العقود المفتوحة تتحدث مرة باليوم من OCC، فقبل الافتتاح = أرقام إغلاق أمس)
 #   لكل سهم: جدار الكول، جدار البوت، نقطة الانقلاب، صافي القاما، أكثر سترايك عقود مفتوحة، وأكثر سترايك فوليوم بآخر جلسة
-ENABLE_GEX_DAILY = True          # True = شغال | False = مطفي
+ENABLE_GEX_DAILY = False         # مطفي (19 ديسمبر 2026) - موجود في short_bot | True = يرجع
 GEX_DAILY_AT_LOCAL = (13, 0)     # يرسل 1 الظهر بتوقيت الرياض (= 5 الفجر نيويورك بالشتاء / 6 بالصيف) — كان 8:30 نيويورك
 GEX_DAILY_UNTIL_LOCAL = (23, 0)  # لو البوت اشتغل بعد كذا (الرياض) وما انرسل، ينتظر لليوم الجاي
 # قائمة التقرير: فاضية = نفس قائمة المراقبة (WATCH_SYMBOLS)، أو حط رموز هنا، أو متغير GEX_SYMBOLS في Railway (بينها فاصلة)
@@ -387,7 +395,7 @@ SWEEP_CHART_BARS = 30            # كم شمعة 4 ساعات تطلع بالص�
 # ---- (17) صفقات الأوبشن الكبيرة - بث ألباكا اللحظي ----
 #   يحتاج فيد OPRA (موجود في باقة Algo Trader Plus) | ألباكا يسمح ببث أوبشن واحد بس لكل حساب
 #   "صاعدة/هابطة" تقدير من مكان التنفيذ (بيد/أسك)، ما يعرف إذا الصفقة فتح ولا قفل مركز
-ENABLE_FLOW = True               # True = شغال | False = مطفي
+ENABLE_FLOW = False              # مطفي (19 ديسمبر 2026) - موجود في short_bot (بث أوبشن واحد بس لكل حساب) | True = يرجع
 # الأسهم: القائمة القديمة (9 أسهم) عشان البث ما يتعدى حد العقود في ألباكا، أو متغير FLOW_SYMBOLS في Railway
 FLOW_SYMBOLS = ([s.strip().upper() for s in os.environ.get("FLOW_SYMBOLS", "").split(",") if s.strip()]
                 or ["META", "AMD", "AMZN", "GOOGL", "MSFT", "TSLA", "NVDA", "MU", "WDC"])
@@ -4040,6 +4048,238 @@ def algo_self_test():
     print(_big_message("BIGCAP", big[0], 45_600_000_000))
 
 
+# ================== (22) صفقات الدارك بول الكبيرة - من ألباكا ==================
+#   الصفقات اللي رمز بورصتها D (FINRA TRF) = تنفذت خارج البورصات المكشوفة
+#   ⚠️ فيها دارك بول + أوامر أفراد ينفذها الوسيط داخلياً (Citadel وغيرها) — ألباكا ما يفرّق بينهم،
+#   فالحد العالي (مليون$) يشيل أغلب الصفقات الصغيرة
+#   1) 🌑 صفقة وحدة قيمتها DP_MIN_NOTIONAL وفوق وأكبر صفقة للسهم اليوم → تنبيه، مع الجهة (تقدير من البيد/الأسك)
+#   2) 📍 صفقات (كل وحدة DP_LEVEL_PRINT_MIN وفوق) عند نفس السعر مجموعها باليوم DP_LEVEL_MIN → تنبيه واحد لكل سعر
+DARKPOOL = os.environ.get("DARKPOOL", "1") != "0"          # 0 = يطفي القسم
+DP_SYMBOLS = ([s_.strip().upper() for s_ in os.environ.get("DP_SYMBOLS", "").split(",") if s_.strip()]
+              or stocks_only(MONTUE_SYMBOLS))               # الافتراضي: نفس أسهم (20) — 59 سهم
+DP_EXCHANGE = "D"                                           # FINRA TRF (خارج البورصات)
+DP_MIN_NOTIONAL = float(os.environ.get("DP_MIN_NOTIONAL", "5000000"))   # أقل قيمة للصفقة ($) — كان مليون
+DP_BIGGEST_ONLY = True                                      # True = ينبه بس لو الصفقة أكبر من كل اللي انرسل للسهم اليوم
+DP_MAX_PER_SYMBOL_DAY = 3                                   # أقصى تنبيهات صفقات لكل سهم باليوم
+DP_MAX_PER_DAY = 40                                         # أقصى تنبيهات للقسم كله باليوم (صفقات + تجميع)
+DP_LEVEL_PRINT_MIN = 100_000                                # الصفقات اللي تنحسب بالتجميع عند السعر ($)
+DP_LEVEL_MIN = float(os.environ.get("DP_LEVEL_MIN", "25000000"))        # مجموع اليوم عند سعر واحد للتنبيه ($) — تنبيه واحد لكل سعر
+DP_SKIP_CONDITIONS = {"W", "4", "7", "V"}                   # متوسط سعر / مسعّرة من أداة ثانية / مشروطة = تنشال
+DP_LAG_SEC = 60                                             # الفحص متأخر كذا ثانية (التبليغ لين 10 ثواني)
+DP_POLL_SEC = 20                                            # كل كم ثانية يسحب الصفقات
+DP_CHUNK = 20                                               # كم سهم بكل طلب لألباكا
+DP_REGULAR_ONLY = True                                      # وقت السوق الرسمي بس (9:30 - 4 نيويورك)
+
+
+def _dp_ts(t):
+    ts = pd.Timestamp(t)
+    return ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+
+
+def _dp_quote(sym, t):
+    """(بيد، أسك) قبل الصفقة مباشرة (SIP)، أو (None, None)."""
+    try:
+        ts = _dp_ts(t)
+        _alpaca_wait()
+        js = _alpaca_data_get(f"/v2/stocks/{sym}/quotes",
+                              {"start": (ts - pd.Timedelta(seconds=5)).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+                               "end": ts.strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+                               "limit": 1, "sort": "desc", "feed": ALGO_FEED})
+        q = (js.get("quotes") or [None])[0] or {}
+        bp, ap = q.get("bp"), q.get("ap")
+        return (float(bp) if bp else None), (float(ap) if ap else None)
+    except Exception as e:
+        log(f"الدارك بول: البيد/الأسك {sym}: {e}")
+        return None, None
+
+
+def _dp_side(price, bid, ask):
+    """الجهة التقديرية من مكان السعر بين البيد والأسك."""
+    if not bid or not ask or ask < bid:
+        return "⚪ ما فيه بيد/أسك وقتها"
+    if price >= ask:
+        return "🟢 شراء (عند الأسك أو فوقه)"
+    if price <= bid:
+        return "🔴 بيع (عند البيد أو تحته)"
+    mid = (bid + ask) / 2
+    if abs(price - mid) <= max(0.005, (ask - bid) * 0.1):
+        return "⚪ بالنص (ما تنعرف الجهة)"
+    return "🟢 أقرب للأسك (شراء غالباً)" if price > mid else "🔴 أقرب للبيد (بيع غالباً)"
+
+
+class DarkPoolDetector:
+    """يفلتر صفقات D الكبيرة ويجمعها عند نفس السعر باليوم. add() يرجع [("print"|"level", التفاصيل)]."""
+    def __init__(self):
+        self.day = None
+        self.seen = set()
+        self.levels = {}
+        self.last_px = {}      # آخر سعر لكل سهم (صفقات البورصات المكشوفة)
+
+    def add(self, sym, tr, day):
+        if day != self.day:
+            self.day, self.seen, self.levels = day, set(), {}
+            self.biggest, self.per_sym, self.total = {}, {}, 0
+        try:
+            p, s = float(tr.get("p") or 0), float(tr.get("s") or 0)
+        except (TypeError, ValueError):
+            return []
+        if p <= 0 or s <= 0:
+            return []
+        if tr.get("x") != DP_EXCHANGE:
+            self.last_px[sym] = p
+            return []
+        val = p * s
+        if val < min(DP_MIN_NOTIONAL, DP_LEVEL_PRINT_MIN):
+            return []
+        if {str(c).strip() for c in (tr.get("c") or [])} & DP_SKIP_CONDITIONS:
+            return []
+        tid = tr.get("i")
+        if tid is not None:
+            if (sym, tid) in self.seen:
+                return []
+            self.seen.add((sym, tid))
+        out = []
+        if (val >= DP_MIN_NOTIONAL and self.total < DP_MAX_PER_DAY
+                and self.per_sym.get(sym, 0) < DP_MAX_PER_SYMBOL_DAY
+                and (not DP_BIGGEST_ONLY or val > self.biggest.get(sym, 0))):
+            out.append(("print", None))
+            self.biggest[sym] = val
+            self.per_sym[sym] = self.per_sym.get(sym, 0) + 1
+            self.total += 1
+        if val >= DP_LEVEL_PRINT_MIN:
+            k = (sym, round(p, 2))
+            lv = self.levels.setdefault(k, {"value": 0.0, "shares": 0.0, "n": 0, "max": 0.0, "sent": False})
+            lv["value"] += val
+            lv["shares"] += s
+            lv["n"] += 1
+            lv["max"] = max(lv["max"], val)
+            if lv["value"] >= DP_LEVEL_MIN and not lv["sent"] and self.total < DP_MAX_PER_DAY:
+                lv["sent"] = True                         # تنبيه واحد لكل سعر باليوم
+                self.total += 1
+                out.append(("level", (k[1], {x: lv[x] for x in ("value", "shares", "n", "max")}, False)))
+        return out
+
+
+def _dp_print_message(sym, tr, bid, ask):
+    p, s = float(tr["p"]), float(tr["s"])
+    ts = _dp_ts(tr["t"])
+    L = ["🌑 صفقة دارك بول كبيرة",
+         f"السهم: ${sym}",
+         f"العدد: {s:,.0f} سهم @ {p:.2f}",
+         f"💰 القيمة: {_fmt_usd(p * s)}",
+         f"الجهة: {_dp_side(p, bid, ask)}"]
+    if bid and ask:
+        L.append(f"بيد/أسك وقتها: {bid:.2f} / {ask:.2f}")
+    cond = [str(c).strip() for c in (tr.get("c") or []) if str(c).strip() and str(c).strip() != "@"]
+    if cond:
+        L.append("شروط الصفقة: " + " ".join(cond))
+    L.append("المصدر: خارج البورصات (FINRA TRF) عبر Alpaca — دارك بول أو تنفيذ داخلي عند وسيط")
+    L.append(f"🕒 {ts.tz_convert(NY):%I:%M:%S %p} نيويورك | {ts.tz_convert(LOCAL_TZ):%I:%M:%S %p} توقيتك")
+    return "\n".join(L)
+
+
+def _dp_level_message(sym, px, lv, update, spot):
+    L = [("🔁 تحديث: التجميع مستمر عند نفس السعر" if update else "📍 تجميع دارك بول عند سعر واحد"),
+         f"السهم: ${sym}",
+         f"السعر: {px:.2f}",
+         f"💰 مجموع اليوم: {_fmt_usd(lv['value'])} ({lv['shares']:,.0f} سهم، {lv['n']} صفقة)",
+         f"أكبر صفقة: {_fmt_usd(lv['max'])}"]
+    if spot:
+        L.append(f"سعر السهم وقتها: {spot:.2f} ({(spot / px - 1) * 100:+.2f}% من المستوى)")
+    L.append("صفقات كبيرة تتكرر عند نفس السعر = غالباً مؤسسة تجمع أو تصرّف عنده (الجهة ما تنعرف من التجميع)")
+    return "\n".join(L)
+
+
+def darkpool_loop():
+    det = DarkPoolDetector()
+    syms = list(DP_SYMBOLS)
+    last_end, was_on = None, None
+    log(f"الدارك بول: بدأ — {len(syms)} سهم | صفقة {_fmt_usd(DP_MIN_NOTIONAL)} وفوق | "
+        f"تجميع عند سعر {_fmt_usd(DP_LEVEL_MIN)} وفوق")
+    while True:
+        try:
+            end = pd.Timestamp.now(tz="UTC") - pd.Timedelta(seconds=DP_LAG_SEC + ALGO_DELAY_MIN * 60)
+            end_ny = end.tz_convert(NY)
+            on = (end_ny.weekday() < 5 and (9, 30) <= (end_ny.hour, end_ny.minute) < (16, 0)
+                  if DP_REGULAR_ONLY else trading_hours(end_ny))
+            if on != was_on:
+                log("الدارك بول: " + ("بدأ المراقبة" if on else "السوق مسكر، أنتظر"))
+                was_on = on
+            if not on:
+                last_end = None
+                time.sleep(30)
+                continue
+            start = last_end or end - pd.Timedelta(seconds=DP_POLL_SEC)
+            got = None
+            for i in range(0, len(syms), DP_CHUNK):
+                part = fetch_alpaca_trades(syms[i:i + DP_CHUNK], start, end)
+                if part is not None:
+                    got = got or {}
+                    got.update(part)
+            if got is not None:
+                last_end = end
+                day = end_ny.date()
+                for sym, trades in got.items():
+                    for tr in sorted(trades, key=lambda x: x.get("t", "")):
+                        for kind, info in det.add(sym, tr, day):
+                            if kind == "print":
+                                bid, ask = _dp_quote(sym, tr["t"])
+                                send_telegram(_dp_print_message(sym, tr, bid, ask), kind="darkpool", sym=sym)
+                            else:
+                                px, lv, upd = info
+                                send_telegram(_dp_level_message(sym, px, lv, upd, det.last_px.get(sym)),
+                                              kind="darkpool", sym=sym)
+                del got
+        except Exception as e:
+            log("الدارك بول: خطأ -", e)
+        time.sleep(DP_POLL_SEC)
+
+
+def darkpool_self_test():
+    """python gap_scanner.py --dptest — يجرب الفلتر والتجميع والرسايل بدون نت."""
+    global SHOW_SECTOR
+    det = DarkPoolDetector()
+    day = datetime(2026, 12, 21).date()
+    t = "2026-12-21T15:30:05.123456789Z"
+    D = lambda i, px, n, c=None, sym="NVDA", d=day: det.add(sym, {"i": i, "x": "D", "p": px, "s": n, "t": t,
+                                                                 "c": c or ["@"]}, d)
+    kinds = lambda r: [k for k, _ in r]
+    assert det.add("NVDA", {"i": 1, "x": "Q", "p": 180.0, "s": 50000, "t": t}, day) == []     # بورصة مكشوفة
+    assert det.last_px["NVDA"] == 180.0
+    assert kinds(D(2, 180.0, 20000)) == []                     # 3.6 مليون = تحت الحد
+    assert kinds(D(3, 181.0, 30000)) == ["print"]              # 5.4 مليون
+    assert kinds(D(3, 181.0, 30000)) == []                     # نفس الصفقة مرتين
+    assert kinds(D(4, 182.0, 40000, ["W"])) == []              # متوسط سعر
+    assert kinds(D(5, 183.0, 29000)) == []                     # 5.3 مليون بس أصغر من اللي انرسل
+    assert kinds(D(6, 184.0, 35000)) == ["print"]              # 6.4 مليون = أكبر صفقة اليوم
+    assert kinds(D(7, 185.0, 40000)) == ["print"]              # الثالثة
+    assert kinds(D(8, 186.0, 50000)) == []                     # الرابعة: وصل حد السهم (3)
+    print("✅ الصفقات: تحت 5M / مكررة / متوسط سعر / أصغر من اللي انرسل / فوق 3 للسهم = ما ينبه")
+    lv = []
+    for k in range(20, 30):                                    # 10 × 2.7M عند 190 = 27M
+        lv += [x for x in D(k, 190.0, 15000, sym="AMD") if x[0] == "level"]
+    assert len(lv) == 1 and lv[0][1][0] == 190.0 and lv[0][1][1]["value"] >= DP_LEVEL_MIN, lv
+    print(f"✅ التجميع: صفقات عند نفس السعر وصلت {_fmt_usd(lv[0][1][1]['value'])} = تنبيه واحد بس")
+    det2 = DarkPoolDetector()
+    sent = sum(len(det2.add(f"S{k}", {"i": k, "x": "D", "p": 100.0, "s": 60000, "t": t}, day)) for k in range(100))
+    assert sent == DP_MAX_PER_DAY, sent
+    print(f"✅ أقصى {DP_MAX_PER_DAY} تنبيه للقسم كله باليوم")
+    assert kinds(D(10, 180.0, 30000, d=datetime(2026, 12, 22).date())) == ["print"]
+    print("✅ يوم جديد = يبدأ من الصفر")
+    assert _dp_side(180.05, 180.0, 180.05).startswith("🟢") and _dp_side(180.0, 180.0, 180.05).startswith("🔴")
+    assert _dp_side(180.025, 180.0, 180.05).startswith("⚪") and _dp_side(180, None, None).startswith("⚪")
+    print("✅ الجهة: عند الأسك شراء | عند البيد بيع | بالنص محايد")
+    saved, SHOW_SECTOR = SHOW_SECTOR, False
+    try:
+        print()
+        print(_dp_print_message("NVDA", {"p": 180.05, "s": 30000, "t": t, "c": ["@", "I"]}, 180.0, 180.05))
+        print()
+        print(_dp_level_message("AMD", lv[0][1][0], lv[0][1][1], False, 191.4))
+    finally:
+        SHOW_SECTOR = saved
+    print("DARKPOOL TEST OK")
+
+
 # ================== (1-24) الإنفيرجن على 24 ساعة ==================
 _I24_BARS_URL = "https://data.alpaca.markets/v2/stocks/bars"
 _i24_feed_warned = set()
@@ -5037,6 +5277,9 @@ def main():
     if "--flowtest" in sys.argv:
         flow_self_test()
         return
+    if "--dptest" in sys.argv:
+        darkpool_self_test()
+        return
     if "--cisdtest" in sys.argv:
         cisd_self_test()
         return
@@ -5083,6 +5326,8 @@ def main():
                           (ENABLE_CISD, f"CISD 15 دقيقة ({len(CISD_SYMBOLS or stocks_only(WATCH_SYMBOLS))} سهم)"),
                           (ENABLE_FLOW and ENABLE_ALGO,
                            f"صفقات الأوبشن الكبيرة ({len(FLOW_SYMBOLS)} سهم، {_fmt_usd(FLOW_MIN_PREMIUM)} وفوق)"),
+                          (ENABLE_ALGO and DARKPOOL,
+                           f"صفقات الدارك بول الكبيرة ({len(DP_SYMBOLS)} سهم، {_fmt_usd(DP_MIN_NOTIONAL)} وفوق)"),
                           (ENABLE_RSPLIT_SHORT, "التجزئة العكسية")) if on)
                       + (f" + تقرير القاما اليومي ({len(GEX_SYMBOLS or WATCH_SYMBOLS)} رمز، "
                          f"{GEX_DAILY_AT_LOCAL[0]}:{GEX_DAILY_AT_LOCAL[1]:02d} الرياض)" if ENABLE_GEX_DAILY else "")
@@ -5098,6 +5343,8 @@ def main():
             threading.Thread(target=cisd_run_forever, daemon=True, name="cisd").start()
         if ENABLE_FLOW:          # (17) صفقات الأوبشن الكبيرة (بث ألباكا)
             threading.Thread(target=flow_run_forever, daemon=True, name="flow").start()
+        if ENABLE_ALGO and DARKPOOL:   # (22) صفقات الدارك بول الكبيرة (ألباكا)
+            threading.Thread(target=darkpool_loop, daemon=True, name="darkpool").start()
 
     pwl_last = 0.0
     montue_last = 0.0
