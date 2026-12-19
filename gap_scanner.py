@@ -57,6 +57,15 @@
     - كل يوم سوق بعد الإغلاق (4:20 العصر نيويورك): أقصى 10 تنبيهات لكل قسم، كل تنبيه معه صورة شارت يومي
     - ENABLE_DSWP = False يطفيه | --dswptest تجربة بدون نت | --dswpnow [--send] [IONQ ...] على آخر شمعة
 
+(23) قائمة التجميع الطويل - دارك بول متكرر - الأسهم الأمريكية 2 مليار وفوق - من FINRA (20 ديسمبر 2026)
+    - كل يوم سوق 8 الصبح نيويورك (4 العصر الرياض بالشتاء) قبل الافتتاح، على بيانات FINRA لين أمس
+    - DPI = نسبة الشورت في التداول خارج البورصات | فوق 50% = صانع السوق يبيع شورت لمشترين = ضغط شراء (تقدير)
+    - الشروط: DPI آخر 20 يوم 55% وفوق + 14 يوم أو أكثر فوق 50% + حجم التداول خارج البورصات زاد 20%
+      عن الـ30 يوم اللي قبلها + السعر جانبي (النطاق 20% وأقل، والتغير من -8% إلى +12%)
+    - أقوى 20 سهم | ENABLE_ACC = False يطفيه | --acctest تجربة بدون نت | --accnow [--send] على بيانات حقيقية
+    - 🔎 أمر بالقروب: "تجميع IONQ" أو "تجميع IONQ 2026-11-15" = تقرير السهم (DPI يوم بيوم + الشروط
+      + وش صار للسعر بعد التاريخ) | ACC_CMD = False يطفيه | --acccmdtest تجربة بدون نت
+
 (20) سحب سيولة الاثنين يوم الثلاثاء - فريم ساعة - قائمة MONTUE_SYMBOLS (59 سهم) (12 ديسمبر 2026)
     - مستويات الاثنين من الجلسة الرسمية، والرصد من إغلاق الاثنين لين إغلاق الثلاثاء (يشمل البري والأفتر)
     - 🟢 السعر يسحب قاع الاثنين (ينزل تحته) ← بعدها شمعة ساعة تقفل بجسمها كامل فوق قمة الاثنين → كول
@@ -571,6 +580,12 @@ def discover_groups():
         _last_update_id = max(_last_update_id, u["update_id"])
         box = u.get("my_chat_member") or u.get("message") or u.get("channel_post") or {}
         chat = box.get("chat") or {}
+        txt = (u.get("message") or u.get("channel_post") or {}).get("text")
+        if txt and chat.get("id") is not None:          # أمر "تجميع IONQ" (القسم 23)
+            try:
+                _acc_command(str(chat["id"]), txt)
+            except Exception as e:
+                log(f"أمر التجميع: {e}")
         if chat.get("type") not in ("group", "supergroup", "channel"):
             continue
         cid = str(chat["id"])
@@ -2465,6 +2480,423 @@ def dswp_self_test():
     finally:
         SHOW_SECTOR = saved
     print("DSWP TEST OK")
+
+
+# ================== (23) قائمة التجميع الطويل - دارك بول متكرر (FINRA) ==================
+#   FINRA تنشر كل يوم (بعد 6 المسا نيويورك) لكل سهم: حجم التداول خارج البورصات (TRF) وكم منه شورت
+#   DPI (مؤشر الدارك بول) = الشورت ÷ حجم التداول خارج البورصات
+#   الفكرة (SqueezeMetrics): صانع السوق يبيع شورت عشان يعبّي أوامر الشراء الكبيرة خارج البورصات،
+#   فـ DPI عالي أيام كثيرة ورا بعض = شراء مستمر بهدوء، خصوصاً والسعر ما تحرك = تجميع
+#   ⚠️ تقدير: الشورت هنا مو رهان على النزول، وفيه تحوّط وصناعة سوق — القائمة للمتابعة مو إشارة دخول
+ENABLE_ACC = True                  # True = شغال | False = مطفي
+ACC_DAYS = 20                      # فترة التجميع (أيام تداول)
+ACC_BASE_DAYS = 30                 # الفترة اللي قبلها للمقارنة
+ACC_MIN_DAYS = 18                  # أقل عدد أيام فيها بيانات للسهم بالفترة
+ACC_DPI_MIN = 0.55                 # متوسط DPI بالفترة (موزون بالحجم)
+ACC_DPI_DAY = 0.50                 # اليوم "تجميع" لو DPI فوق كذا
+ACC_PERSIST_MIN = 14               # أقل عدد أيام تجميع من الـ20
+ACC_VOL_RISE = 1.2                 # حجم خارج البورصات (متوسط الفترة) ÷ متوسط الفترة اللي قبلها
+ACC_MAX_RANGE_PCT = 20.0           # السعر جانبي: (أعلى - أقل) ÷ أقل بالفترة، كذا % وأقل
+ACC_CHANGE_RANGE = (-8.0, 12.0)    # تغير السعر بالفترة بين كذا وكذا % (ما طار ولا انهار)
+ACC_TOP = 20                       # كم سهم بالقائمة
+ACC_SCAN_AFTER_NY = (8, 0)         # يرسل بعد كذا نيويورك (= 4 العصر الرياض بالشتاء)
+ACC_SCAN_UNTIL_NY = (12, 0)        # لو FINRA ما ردت يعيد كل ACC_RETRY_MIN دقيقة لين كذا
+ACC_RETRY_MIN = 15
+ACC_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "acc_state.txt")
+_ACC_FINRA = {}                    # "YYYYMMDD" -> {الرمز: (الشورت، الحجم)} أو None (ما فيه ملف)
+
+
+def _acc_fetch(day, keep=None):
+    """ملف FINRA ليوم (YYYYMMDD) بدون حفظ: (True، الصفوف) | (False، None) ما فيه ملف | (None، None) خطأ شبكة."""
+    try:
+        r = requests.get(f"https://cdn.finra.org/equity/regsho/daily/CNMSshvol{day}.txt",
+                         headers=HEADERS, timeout=30)
+    except Exception as e:
+        log(f"التجميع: FINRA {day}: {e}")
+        return None, None
+    if r.status_code != 200:
+        return False, None
+    rows = {}
+    for line in r.text.splitlines()[1:]:
+        p = line.split("|")
+        if len(p) >= 5:
+            sym = p[1].strip().upper()
+            if keep is not None and sym not in keep:
+                continue
+            try:
+                rows[sym] = (float(p[2]), float(p[4]))
+            except ValueError:
+                pass
+    return True, rows
+
+
+def _acc_finra_day(day, keep=None):
+    """ملف FINRA ليوم (YYYYMMDD): {الرمز: (حجم الشورت، الحجم خارج البورصات)}، أو None لو ما فيه ملف.
+    keep = مجموعة رموز (عشان الذاكرة ما تكبر)."""
+    if day in _ACC_FINRA:
+        return _ACC_FINRA[day]
+    ok, rows = _acc_fetch(day, keep)
+    if ok is None:
+        return None                                  # خطأ شبكة: ما نحفظه عشان يعيد
+    _ACC_FINRA[day] = rows or None
+    return _ACC_FINRA[day]
+
+
+def acc_finra_history(upto, keep=None, need=None):
+    """آخر need يوم تداول فيه ملف FINRA لين upto (تاريخ، يشمله). يرجع [(التاريخ، الصفوف)] من الأقدم للأحدث."""
+    need = need or ACC_DAYS + ACC_BASE_DAYS
+    out, d, tries = [], upto, 0
+    while len(out) < need and tries < need * 2 + 20:
+        tries += 1
+        if d.weekday() < 5:
+            rows = _acc_finra_day(d.strftime("%Y%m%d"), keep)
+            if rows:
+                out.append((d, rows))
+        d -= timedelta(days=1)
+    want = {x[0].strftime("%Y%m%d") for x in out}
+    for k in [k for k in _ACC_FINRA if k not in want]:   # الذاكرة: نخلي الأيام المطلوبة بس
+        _ACC_FINRA.pop(k, None)
+    return out[::-1]
+
+
+def acc_dark_stats(hist, sym):
+    """إحصائيات الدارك بول للسهم من hist، أو None لو البيانات ناقصة."""
+    recent, base = hist[-ACC_DAYS:], hist[:-ACC_DAYS][-ACC_BASE_DAYS:]
+    r = [x[1][sym] for x in recent if sym in x[1] and x[1][sym][1] > 0]
+    b = [x[1][sym][1] for x in base if sym in x[1] and x[1][sym][1] > 0]
+    if len(r) < ACC_MIN_DAYS or len(b) < ACC_BASE_DAYS // 2:
+        return None
+    sv, tv = sum(x[0] for x in r), sum(x[1] for x in r)
+    persist = sum(1 for x in r if x[0] / x[1] >= ACC_DPI_DAY)
+    rise = (tv / len(r)) / (sum(b) / len(b)) if sum(b) else 0
+    last5 = [x[0] / x[1] for x in r[-5:]]
+    return {"dpi": sv / tv, "persist": persist, "days": len(r), "rise": rise,
+            "dark_vol": tv / len(r), "dpi5": sum(last5) / len(last5)}
+
+
+def acc_dark_ok(st):
+    return (st is not None and st["dpi"] >= ACC_DPI_MIN and st["persist"] >= ACC_PERSIST_MIN
+            and st["rise"] >= ACC_VOL_RISE)
+
+
+def acc_price_stats(daily, upto):
+    """السعر بنفس الفترة من الشموع اليومية: الإغلاق، التغير%، النطاق%، متوسط الحجم الكلي — أو None."""
+    d = _daily_by_date(daily)
+    d = d[[x <= upto for x in d.index]].tail(ACC_DAYS + 1)
+    if len(d) < ACC_MIN_DAYS:
+        return None
+    w = d.tail(ACC_DAYS)
+    lo, hi = float(w["Low"].min()), float(w["High"].max())
+    c0, c1 = float(d["Close"].iloc[0]), float(d["Close"].iloc[-1])
+    vol = float(w["Volume"].mean()) if "Volume" in w else 0.0
+    return {"close": c1, "chg": (c1 / c0 - 1) * 100, "range": (hi / lo - 1) * 100 if lo else 999,
+            "low": lo, "high": hi, "vol": vol}
+
+
+def acc_price_ok(px):
+    return (px is not None and px["range"] <= ACC_MAX_RANGE_PCT
+            and ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1])
+
+
+def acc_scan(symbols, upto=None):
+    """يرجع (آخر يوم FINRA، [(الرمز، الدارك، السعر)] مرتبة، كم سهم انفحص) — أو (None, [], 0) لو ما فيه بيانات."""
+    upto = upto or (pd.Timestamp.now(tz=NY) - pd.Timedelta(days=1)).date()
+    hist = acc_finra_history(upto, keep=set(symbols))
+    if len(hist) < ACC_DAYS + ACC_BASE_DAYS // 2:
+        log(f"التجميع: بيانات FINRA ناقصة ({len(hist)} يوم)")
+        return None, [], 0
+    last_day = hist[-1][0]
+    cands = {}
+    for sym in symbols:
+        st = acc_dark_stats(hist, sym)
+        if acc_dark_ok(st):
+            cands[sym] = st
+    log(f"التجميع: {len(cands)} سهم عدّت شروط الدارك بول من {len(symbols)} — أفحص السعر")
+    hits = []
+    for t, df in download_batches(sorted(cands), 100, period="3mo", interval="1d", prepost=False):
+        try:
+            px = acc_price_stats(df, last_day)
+            if acc_price_ok(px):
+                hits.append((t, cands[t], px))
+        except Exception as e:
+            log(f"التجميع: {t}: {e}")
+    hits.sort(key=lambda h: (-h[1]["persist"], -h[1]["dpi"], -h[1]["rise"]))
+    free_memory()
+    return last_day, hits, len(symbols)
+
+
+def _acc_line(i, t, st, px):
+    cap = _DSWP_CAPS.get(t)
+    share = (f" | {st['dark_vol'] / px['vol'] * 100:.0f}% من تداوله خارج البورصات"
+             if px.get("vol") else "")
+    return (f"{i}) ${t}{sec_tag(t)}" + (f" | {cap / 1e9:,.1f} مليار" if cap else "") + "\n"
+            f"DPI {st['dpi'] * 100:.0f}% | {st['persist']}/{st['days']} يوم تجميع | آخر 5 أيام {st['dpi5'] * 100:.0f}%\n"
+            f"الحجم خارج البورصات ×{st['rise']:.1f} عن الشهر اللي قبله{share}\n"
+            f"السعر {px['close']:.2f} | {ACC_DAYS} يوم: {px['chg']:+.1f}% | النطاق {px['low']:.2f}-{px['high']:.2f}"
+            f" ({px['range']:.0f}%)")
+
+
+def acc_send(day, hits, total, prefix=""):
+    top = hits[:ACC_TOP]
+    head = (f"{prefix}🏦 قائمة التجميع الطويل — دارك بول متكرر (FINRA لين {day:%Y-%m-%d})\n"
+            f"آخر {ACC_DAYS} يوم تداول: DPI {ACC_DPI_MIN * 100:.0f}% وفوق، و{ACC_PERSIST_MIN} يوم أو أكثر فوق "
+            f"{ACC_DPI_DAY * 100:.0f}%، والحجم خارج البورصات زاد {(ACC_VOL_RISE - 1) * 100:.0f}% وفوق، والسعر جانبي\n"
+            "DPI = نسبة الشورت في التداول خارج البورصات — عالي = صانع السوق يعبّي مشترين كبار (تقدير)\n"
+            f"الأسهم: {DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق ({total} سهم) | طلع {len(hits)}"
+            + (f" — هذي أقوى {len(top)}" if len(hits) > len(top) else ""))
+    lines = [_acc_line(i, t, st, px) for i, (t, st, px) in enumerate(top, 1)] or ["ما فيه ولا سهم اليوم"]
+    chunks, cur = [], head
+    for ln in lines:
+        if len(cur) + len(ln) + 2 > 3400:
+            chunks.append(cur)
+            cur = ""
+        cur += ("\n\n" if cur else "") + ln
+    chunks.append(cur)
+    for i, c in enumerate(chunks, 1):
+        send_telegram(c + (f"\n\n({i}/{len(chunks)})" if len(chunks) > 1 else ""), kind="acc")
+        time.sleep(1)
+    log(f"[{datetime.now():%H:%M}] قائمة التجميع ({day}): {len(hits)} سهم")
+
+
+_acc_running = threading.Event()
+_acc_last_try = [0.0]
+
+
+def acc_maybe_start():
+    """كل يوم سوق بعد ACC_SCAN_AFTER_NY (بخيط لحاله). مرة وحدة لكل يوم."""
+    if not ENABLE_ACC or _acc_running.is_set():
+        return
+    now = pd.Timestamp.now(tz=NY)
+    if now.weekday() >= 5 or not (ACC_SCAN_AFTER_NY <= (now.hour, now.minute) < ACC_SCAN_UNTIL_NY):
+        return
+    today = str(now.date())
+    try:
+        with open(ACC_STATE, encoding="utf-8") as f:
+            if f.read().strip() == today:
+                return
+    except FileNotFoundError:
+        pass
+    if time.time() - _acc_last_try[0] < ACC_RETRY_MIN * 60:
+        return
+    _acc_last_try[0] = time.time()
+    _acc_running.set()
+
+    def run():
+        try:
+            day, hits, total = acc_scan(dswp_universe())
+            if day is None:
+                log(f"التجميع: ما فيه بيانات - أعيد بعد {ACC_RETRY_MIN} دقيقة")
+                return
+            with open(ACC_STATE, "w", encoding="utf-8") as f:   # يتسجل قبل الإرسال عشان ما يتكرر
+                f.write(today)
+            acc_send(day, hits, total)
+        except Exception as e:
+            log(f"التجميع: خطأ - {e}")
+        finally:
+            _acc_running.clear()
+
+    threading.Thread(target=run, daemon=True, name="acc").start()
+
+
+def acc_self_test():
+    """python gap_scanner.py --acctest — يجرب الحساب والشروط والرسالة على بيانات وهمية بدون نت."""
+    global SHOW_SECTOR
+    days = list(pd.bdate_range(end="2026-12-18", periods=ACC_DAYS + ACC_BASE_DAYS).date)
+
+    def rows(i):
+        recent = i >= ACC_BASE_DAYS
+        return {"ACCU": (580 if recent else 470, 1000 if recent else 700),   # DPI 58%، الحجم ×1.43
+                "FLAT": (500, 1000),                                         # DPI 50% = عادي
+                "DROP": (600, 500 if recent else 1000),                      # DPI عالي بس الحجم نزل
+                "RUN": (700, 1200 if recent else 800)}                       # يعدّي الدارك بس السعر طار
+    hist = [(d, rows(i)) for i, d in enumerate(days)]
+    st = {s: acc_dark_stats(hist, s) for s in ("ACCU", "FLAT", "DROP", "RUN")}
+    assert acc_dark_ok(st["ACCU"]) and abs(st["ACCU"]["dpi"] - 0.58) < 1e-9 and st["ACCU"]["persist"] == ACC_DAYS
+    assert abs(st["ACCU"]["rise"] - 1000 / 700) < 1e-9
+    assert not acc_dark_ok(st["FLAT"]) and not acc_dark_ok(st["DROP"]) and acc_dark_ok(st["RUN"])
+    assert acc_dark_stats(hist[-10:], "ACCU") is None
+    print("✅ الدارك: DPI 58% كل يوم + الحجم ×1.4 = يعدّي | DPI 50% / الحجم نزل / بيانات ناقصة = لا")
+    idx = pd.to_datetime(days[-ACC_DAYS - 1:])
+    flat = pd.DataFrame({"Open": 100.0, "High": 103.0, "Low": 97.0, "Close": 100.0, "Volume": 3000.0}, index=idx)
+    flat.iloc[-1, flat.columns.get_loc("Close")] = 102.0
+    run = flat.copy()
+    run["Close"] = [100 + k * 1.5 for k in range(len(run))]
+    run["High"] = run["Close"] + 1
+    px_f, px_r = acc_price_stats(flat, days[-1]), acc_price_stats(run, days[-1])
+    assert acc_price_ok(px_f) and abs(px_f["chg"] - 2.0) < 1e-9 and not acc_price_ok(px_r), (px_f, px_r)
+    print(f"✅ السعر: جانبي ({px_f['range']:.0f}% نطاق، {px_f['chg']:+.0f}%) = يعدّي | طار {px_r['chg']:+.0f}% = لا")
+    saved, SHOW_SECTOR = SHOW_SECTOR, False
+    try:
+        print()
+        acc_send(days[-1], [("ACCU", st["ACCU"], px_f)], 1850, prefix="🧪 ")
+    finally:
+        SHOW_SECTOR = saved
+    print("ACC TEST OK")
+
+
+# ---- أمر "تجميع" بالقروب: يقيس سهم واحد (اليوم أو بتاريخ قديم) ----
+#   تكتب بالقروب:  تجميع IONQ   أو   تجميع IONQ 2026-11-15   (أو /acc IONQ)
+#   يرد بنفس المحادثة بتقرير: DPI يوم بيوم، الشروط اللي تحققت، ولو التاريخ قديم: وش صار للسعر بعده
+ACC_CMD = True                     # True = الأمر شغال | False = مطفي
+ACC_CMD_SHOW_DAYS = 20             # كم يوم يطلع بجدول DPI اليومي
+_ACC_CMD_RE = re.compile(r"^\s*(?:/acc(?:@\w+)?|تجميع)\s+\$?([A-Za-z][A-Za-z.]{0,5})"
+                         r"(?:\s+(\d{4}-\d{1,2}-\d{1,2}))?\s*$")
+
+
+def _acc_sym_history(sym, upto):
+    """[(التاريخ، {الرمز: (الشورت، الحجم)})] لسهم واحد لين upto، من الأقدم للأحدث. يرجع (البيانات، رسالة خطأ)."""
+    need = ACC_DAYS + ACC_BASE_DAYS
+    hist, d, tries, net_err, missing = [], upto, 0, 0, 0
+    while len(hist) < need and tries < need * 2 + 20:
+        tries += 1
+        if d.weekday() < 5:
+            key = d.strftime("%Y%m%d")
+            cached = _ACC_FINRA.get(key, "x")
+            if cached is None:                               # عطلة (ما فيه ملف)
+                pass
+            elif cached != "x" and sym in cached:
+                hist.append((d, {sym: cached[sym]}))
+            else:
+                ok, rows = _acc_fetch(key, {sym})
+                if ok is None:
+                    net_err += 1
+                    if net_err >= 3:
+                        return None, "⚠️ ما قدرت أوصل لملفات FINRA الحين، جرّب بعد شوي"
+                elif ok and rows and sym in rows:
+                    hist.append((d, rows))
+                    missing = 0
+                elif ok:
+                    missing += 1
+                    if missing >= 10 and not hist:
+                        return None, f"ما لقيت ${sym} في ملفات FINRA (تأكد من الرمز)"
+        d -= timedelta(days=1)
+    return hist[::-1], ""
+
+
+def acc_report(sym, upto=None):
+    """تقرير التجميع لسهم واحد (نص)."""
+    sym = sym.upper()
+    today = pd.Timestamp.now(tz=NY).date()
+    if upto is None or upto >= today:
+        upto = today - timedelta(days=1)
+    hist, err = _acc_sym_history(sym, upto)
+    if err:
+        return err
+    if not hist:
+        return f"ما لقيت بيانات FINRA لـ ${sym} لين {upto}"
+    last_day = hist[-1][0]
+    st = acc_dark_stats(hist, sym)
+    px, after = None, None
+    try:
+        for _, df in download_batches([sym], 1, start=(hist[0][0] - timedelta(days=10)).isoformat(),
+                                      end=(today + timedelta(days=1)).isoformat(), interval="1d", prepost=False):
+            px = acc_price_stats(df, last_day)
+            d = _daily_by_date(df)
+            if px and d.index[-1] > last_day:
+                after = (float(d["Close"].iloc[-1]), d.index[-1])
+    except Exception as e:
+        log(f"أمر التجميع: سعر {sym}: {e}")
+    ok = lambda b: "✅" if b else "❌"
+    L = [f"🔎 قياس التجميع — ${sym} (FINRA لين {last_day:%Y-%m-%d})", ""]
+    checks = []
+    if st:
+        checks += [st["dpi"] >= ACC_DPI_MIN, st["persist"] >= ACC_PERSIST_MIN, st["rise"] >= ACC_VOL_RISE]
+        L += [f"آخر {st['days']} يوم تداول:",
+              f"{ok(checks[0])} متوسط DPI: {st['dpi'] * 100:.0f}% (الشرط {ACC_DPI_MIN * 100:.0f}% وفوق)",
+              f"{ok(checks[1])} أيام التجميع: {st['persist']}/{st['days']} (الشرط {ACC_PERSIST_MIN} وفوق)",
+              f"{ok(checks[2])} الحجم خارج البورصات: ×{st['rise']:.2f} عن الـ{ACC_BASE_DAYS} يوم اللي قبلها "
+              f"(الشرط ×{ACC_VOL_RISE:g})",
+              f"آخر 5 أيام: DPI {st['dpi5'] * 100:.0f}%"]
+    else:
+        L.append(f"⚠️ البيانات ناقصة ({len(hist)} يوم) — ما أقدر أحسب الشروط كاملة")
+    if px:
+        checks += [px["range"] <= ACC_MAX_RANGE_PCT, ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1]]
+        L += [f"{ok(checks[-2])} نطاق السعر: {px['low']:.2f}-{px['high']:.2f} ({px['range']:.0f}%، "
+              f"الشرط {ACC_MAX_RANGE_PCT:g}% وأقل)",
+              f"{ok(checks[-1])} تغير السعر: {px['chg']:+.1f}% (الشرط من {ACC_CHANGE_RANGE[0]:+g}% إلى "
+              f"{ACC_CHANGE_RANGE[1]:+g}%)"]
+        if px.get("vol") and st:
+            L.append(f"التداول خارج البورصات: {st['dark_vol'] / px['vol'] * 100:.0f}% من تداوله")
+    else:
+        L.append("⚠️ ما قدرت أجيب سعر السهم من ياهو")
+    n_ok, n_all = sum(checks), (3 if st else 0) + (2 if px else 0)
+    L.append("")
+    if st and px and n_ok == n_all:
+        L.append("🟢 النتيجة: عليه تجميع — الشروط كلها تحققت (يطلع بالقائمة لو قيمته 2 مليار وفوق)")
+    elif st and all(checks[:3]):
+        L.append("🟡 النتيجة: فيه تجميع بالدارك بول، بس السعر مو جانبي")
+    else:
+        L.append(f"⚪ النتيجة: تحقق {n_ok} من {n_all} شروط — ما ينحسب تجميع")
+    if after and px:
+        L.append(f"📈 بعدها لين {after[1]:%Y-%m-%d}: {px['close']:.2f} ← {after[0]:.2f} "
+                 f"({(after[0] / px['close'] - 1) * 100:+.1f}%)")
+    rows = hist[-ACC_CMD_SHOW_DAYS:]
+    L += ["", f"DPI يوم بيوم (آخر {len(rows)} يوم) — 🟢 = {ACC_DPI_DAY * 100:.0f}% وفوق:"]
+    for d, r in reversed(rows):
+        sv, tv = r[sym]
+        dpi = sv / tv if tv else 0
+        L.append(f"{d:%m-%d} {'🟢' if dpi >= ACC_DPI_DAY else '⚪'} {dpi * 100:.0f}% | {_k_fmt(tv)} سهم")
+    return "\n".join(L)
+
+
+def _acc_command(cid, txt):
+    """يرد على "تجميع RMZ [تاريخ]" من محادثة معروفة."""
+    m = _ACC_CMD_RE.match(txt or "")
+    if not (ACC_CMD and m):
+        return
+    if cid not in CHATS:
+        log(f"أمر التجميع: محادثة مو معروفة {cid} - ما ينرد عليها")
+        return
+    sym, day = m.group(1).upper(), None
+    if m.group(2):
+        try:
+            day = datetime.strptime(m.group(2), "%Y-%m-%d").date()
+        except ValueError:
+            _send_one(cid, "⚠️ التاريخ لازم يكون كذا: 2026-11-15")
+            return
+    _send_one(cid, f"⏳ أقيس التجميع على ${sym}" + (f" لين {day}" if day else "") + " — دقيقة وأرجع لك")
+
+    def run():
+        try:
+            txt_ = acc_report(sym, day)
+        except Exception as e:
+            log(f"أمر التجميع: {sym}: {e}")
+            txt_ = f"⚠️ صار خطأ وأنا أقيس ${sym}: {e}"
+        _send_one(cid, txt_ + ("\n\n" + DISCLAIMER if ADD_DISCLAIMER else ""))
+
+    threading.Thread(target=run, daemon=True, name=f"acc_cmd_{sym}").start()
+
+
+def acc_cmd_self_test():
+    """python gap_scanner.py --acccmdtest — يجرب الأمر والتقرير على بيانات وهمية بدون نت."""
+    global _acc_fetch, download_batches
+    days = list(pd.bdate_range(end="2026-11-13", periods=ACC_DAYS + ACC_BASE_DAYS + 5).date)
+    data = {}
+    for i, d in enumerate(days):
+        recent = i >= len(days) - ACC_DAYS
+        data[d.strftime("%Y%m%d")] = {"IONQ": (6000 if recent else 4700, 10000 if recent else 7000)}
+    idx = pd.to_datetime(list(pd.bdate_range(end="2026-12-18", periods=90).date))
+    px = pd.DataFrame({"Open": 30.0, "High": 31.5, "Low": 28.5, "Close": 30.0, "Volume": 30000.0}, index=idx)
+    px.loc[px.index > pd.Timestamp("2026-11-13"), ["Close", "High"]] = [45.0, 46.0]
+    saved = (_acc_fetch, download_batches)
+    _acc_fetch = lambda day, keep=None: ((True, {k: v for k, v in data[day].items() if not keep or k in keep})
+                                         if day in data else (False, None))
+    download_batches = lambda syms, n, **kw: iter([(syms[0], px)])
+    _ACC_FINRA.clear()
+    try:
+        rep = acc_report("IONQ", datetime(2026, 11, 13).date())
+        print(rep)
+        assert "🟢 النتيجة: عليه تجميع" in rep and "+50.0%" in rep and "60%" in rep, rep
+        print("\n✅ التقرير: الشروط كلها تحققت + وش صار للسعر بعدها")
+        m = _ACC_CMD_RE.match("تجميع ionq 2026-11-13")
+        assert m and m.group(1) == "ionq" and m.group(2) == "2026-11-13"
+        assert _ACC_CMD_RE.match("/acc $NVDA") and _ACC_CMD_RE.match("/acc@MyBot TSLA")
+        assert not _ACC_CMD_RE.match("وش رايكم بالتجميع على ionq") and not _ACC_CMD_RE.match("تجميع")
+        print("✅ الأمر: تجميع IONQ 2026-11-13 / /acc $NVDA ينفهمون، والكلام العادي ما ينحسب أمر")
+    finally:
+        _acc_fetch, download_batches = saved
+        _ACC_FINRA.clear()
+    print("ACC CMD TEST OK")
 
 
 # ================== (1) الإنفيرجن IFVG - فريم ساعة و4 ساعات ==================
@@ -5245,6 +5677,23 @@ def main():
                 print(_frihi_line(i, t, r) + "\n")
             print(f"{mon}: {len(hits)} سهم من {ready}")
         return
+    if "--acccmdtest" in sys.argv:
+        acc_cmd_self_test()
+        return
+    if "--acctest" in sys.argv:
+        acc_self_test()
+        return
+    if "--accnow" in sys.argv:    # تجربة حقيقية: python gap_scanner.py --accnow [--send] [NVDA ...]
+        _load_chats()
+        syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or dswp_universe()
+        day, hits, total = acc_scan(syms)
+        if day and "--send" in sys.argv:
+            acc_send(day, hits, total, prefix="🧪 تجربة\n")
+        else:
+            for i, (t, st, px) in enumerate(hits[:ACC_TOP], 1):
+                print(_acc_line(i, t, st, px) + "\n")
+            print(f"{day}: {len(hits)} سهم من {total}")
+        return
     if "--dswptest" in sys.argv:
         dswp_self_test()
         return
@@ -5315,6 +5764,9 @@ def main():
             pw4h_txt += " + قائمة الاثنين (سحب قمة الجمعة وإغلاق تحتها، بعد الإغلاق)"
         if ENABLE_MONTUE:
             pw4h_txt += f" + سحب سيولة الاثنين يوم الثلاثاء فريم ساعة، إغلاق بجسم كامل ({len(MONTUE_SYMBOLS)} سهم)"
+        if ENABLE_ACC:
+            pw4h_txt += (f" + قائمة التجميع الطويل (دارك بول متكرر من FINRA، {DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق، "
+                         f"{ACC_SCAN_AFTER_NY[0]}:{ACC_SCAN_AFTER_NY[1]:02d} نيويورك)")
         if ENABLE_DSWP:
             pw4h_txt += (f" + سحب قاع/قمة سوينق يومي ({DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق، "
                          f"أقصى {DSWP_MAX_PER_SIDE} لكل قسم مع صورة، بعد الإغلاق)")
@@ -5394,6 +5846,8 @@ def main():
             frihi_maybe_start()
             # (19) سحب قاع/قمة سوينق - فريم يومي - كل يوم سوق بعد الإغلاق (بخيط لحاله)
             dswp_maybe_start()
+            # (23) قائمة التجميع الطويل - دارك بول متكرر - كل يوم قبل الافتتاح (بخيط لحاله)
+            acc_maybe_start()
 
         # (4ب) التجزئة العكسية - الجديد كل يوم، وقائمة كل جمعة
         if ENABLE_RSPLIT_SHORT:
