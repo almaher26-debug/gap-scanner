@@ -63,6 +63,8 @@
     - الشروط: DPI آخر 20 يوم 55% وفوق + 14 يوم أو أكثر فوق 50% + حجم التداول خارج البورصات زاد 20%
       عن الـ30 يوم اللي قبلها + السعر جانبي (النطاق 20% وأقل، والتغير من -8% إلى +12%)
     - 🟡 قريبة (أقوى 10): DPI والاستمرار تحققوا والسعر جانبي، بس الحجم ما زاد (ACC_NEAR = False يشيلها)
+    - 🚀 انطلاق من تجميع: سهم من القائمتين يقفل شمعة ساعة فوق أعلى نطاقه الجانبي (الـ20 يوم) = تنبيه فوري
+      وقت السوق، تنبيه واحد لكل سهم لكل قائمة | ENABLE_ACC_BO = False يطفيه | --accbotest تجربة بدون نت
     - أقوى 20 سهم | ENABLE_ACC = False يطفيه | --acctest تجربة بدون نت | --accnow [--send] على بيانات حقيقية
     - 🔎 أمر بالقروب: "تجميع IONQ" أو "تجميع IONQ 2026-11-15" = تقرير السهم (DPI يوم بيوم + الشروط
       + وش صار للسعر بعد التاريخ) | ACC_CMD = False يطفيه | --acccmdtest تجربة بدون نت
@@ -2711,12 +2713,150 @@ def acc_maybe_start():
             with open(ACC_STATE, "w", encoding="utf-8") as f:   # يتسجل قبل الإرسال عشان ما يتكرر
                 f.write(today)
             acc_send(day, hits, total, near=near)
+            acc_watch_save(day, hits, near)               # 🚀 قسم الانطلاق يراقب هالأسهم
         except Exception as e:
             log(f"التجميع: خطأ - {e}")
         finally:
             _acc_running.clear()
 
     threading.Thread(target=run, daemon=True, name="acc").start()
+
+
+# ---- 🚀 انطلاق من تجميع: سهم من قائمة التجميع (أو القريبة) يقفل فوق أعلى نطاقه الجانبي ----
+#   الأسهم = آخر قائمة تجميع انرسلت (محفوظة في /data عشان تبقى بعد إعادة التشغيل)
+#   التنبيه: أول شمعة ساعة (الجلسة الرسمية) تقفل فوق أعلى سعر بنطاق الـ20 يوم، والتجميع للحين شغال
+#   تنبيه واحد لكل سهم لكل قائمة | يفحص كل 5 دقايق وقت السوق
+ENABLE_ACC_BO = True               # True = شغال | False = مطفي
+ACC_BO_FRAME_MIN = 60              # فريم شمعة الاختراق (60 = ساعة)
+ACC_BO_EVERY_MIN = 5               # كل كم دقيقة يفحص
+ACC_BO_MAX_DELAY_MIN = 30          # ما ينبه على شمعة قفلت من أكثر من كذا دقيقة
+ACC_BO_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "acc_watch.json")
+
+
+def acc_watch_save(day, hits, near=None):
+    """يحفظ أسهم القائمة (الأساسية + القريبة) مع نطاقها، عشان قسم الانطلاق يراقبها."""
+    w = {"day": str(day), "syms": {}}
+    for kind, lst in (("full", hits[:ACC_TOP]), ("near", (near or [])[:ACC_NEAR_TOP])):
+        for t, st, px in lst:
+            w["syms"][t] = {"kind": kind, "high": px["high"], "low": px["low"], "close": px["close"],
+                            "dpi": st["dpi"], "persist": st["persist"], "days": st["days"], "rise": st["rise"]}
+    try:
+        with open(ACC_BO_FILE, "w", encoding="utf-8") as f:
+            json.dump(w, f)
+    except Exception as e:
+        log(f"انطلاق من تجميع: ما قدرت أحفظ القائمة: {e}")
+
+
+def acc_watch_load():
+    try:
+        with open(ACC_BO_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def acc_breakout_check(c, high, start):
+    """c = شموع مقفلة. لو آخر شمعة هي أول إغلاق فوق high من start يرجع التفاصيل، وإلا None."""
+    c = c[c.index >= start]
+    if c.empty:
+        return None
+    above = (c["Close"].astype(float) > high).to_numpy()
+    if not above[-1] or above[:-1].any():
+        return None
+    k = c.iloc[-1]
+    cl = float(k["Close"])
+    return {"close": cl, "open": float(k["Open"]), "t": c.index[-1], "end": k["end"],
+            "pct": (cl / high - 1) * 100}
+
+
+def _acc_bo_message(t, w, r, day):
+    kind = "🏦 قائمة التجميع" if w["kind"] == "full" else "🟡 قريبة (تجميع بدون زيادة حجم)"
+    t1 = pd.Timestamp(r["end"]).tz_convert(LOCAL_TZ)
+    return (f"🚀 انطلاق من تجميع — فريم {_fr_txt(ACC_BO_FRAME_MIN)}\n"
+            f"السهم: ${t}\n"
+            f"من: {kind} (FINRA لين {day})\n"
+            f"DPI {w['dpi'] * 100:.0f}% | {w['persist']}/{w['days']} يوم تجميع | الحجم خارج البورصات ×{w['rise']:.1f}\n"
+            f"النطاق الجانبي ({ACC_DAYS} يوم): {w['low']:.2f} - {w['high']:.2f}\n"
+            f"✅ شمعة {_fr_txt(ACC_BO_FRAME_MIN)} قفلت {r['close']:.2f} فوق أعلى النطاق {w['high']:.2f} "
+            f"(+{r['pct']:.1f}%)\n"
+            f"❌ إغلاق تحت {w['high']:.2f} = رجع داخل النطاق والاختراق ضعف\n"
+            f"وقت الإغلاق: {t1:%Y-%m-%d %H:%M} (توقيتك)")
+
+
+def acc_bo_session(now=None):
+    """وقت الجلسة الرسمية + شوي بعدها (أول شمعة ساعة تقفل 10:30 نيويورك)."""
+    now = now or pd.Timestamp.now(tz=NY)
+    return now.weekday() < 5 and (10, 30) <= (now.hour, now.minute) <= (16, 20)
+
+
+def scan_acc_breakout(sent, now=None):
+    """يفحص أسهم آخر قائمة تجميع: أول إغلاق ساعة فوق أعلى النطاق = تنبيه. يرجع عدد التنبيهات."""
+    now = now or pd.Timestamp.now(tz=NY)
+    w = acc_watch_load()
+    syms = w.get("syms") or {}
+    if not syms:
+        return 0
+    day = w["day"]
+    start = pd.Timestamp(day).tz_localize(NY) + pd.Timedelta(days=1)   # بعد آخر يوم بالقائمة
+    hits = 0
+    for t, df in download_batches(sorted(syms), 100, period="5d", interval=f"{GAP_BASE_MIN}m", prepost=False):
+        try:
+            key = f"{t}-accbo-{day}"                      # تنبيه واحد لكل سهم لكل قائمة
+            if key in sent:
+                continue
+            df = to_ny(df)[OHLC]
+            c = only_closed(to_frame(df, ACC_BO_FRAME_MIN, session=(9 * 60 + 30, 16 * 60)), df.index.max(), now)
+            r = acc_breakout_check(c, syms[t]["high"], start)
+            if not r or (now - pd.Timestamp(r["end"])).total_seconds() / 60 > ACC_BO_MAX_DELAY_MIN:
+                continue
+            sent.add(key)
+            _append_line(GAP_SENT_FILE, key)
+            hits += 1
+            send_telegram(with_gamma(_acc_bo_message(t, syms[t], r, day), t, r["close"]), kind="acc", sym=t)
+        except Exception as e:
+            log(f"انطلاق من تجميع: {t}: {e}")
+    free_memory()
+    if hits:
+        log(f"[{datetime.now():%H:%M}] انطلاق من تجميع: {hits} تنبيه")
+    return hits
+
+
+def acc_bo_self_test():
+    """python gap_scanner.py --accbotest — يجرب الانطلاق على بيانات وهمية بدون نت."""
+    global ACC_BO_FILE, download_batches, SWEEP_GAMMA, SHOW_SECTOR
+    import tempfile
+    ny = ZoneInfo(NY)
+    saved = (ACC_BO_FILE, download_batches, SWEEP_GAMMA, SHOW_SECTOR)
+    ACC_BO_FILE = os.path.join(tempfile.mkdtemp(), "acc_watch.json")
+    SWEEP_GAMMA, SHOW_SECTOR = False, False
+    try:
+        st = {"dpi": 0.59, "persist": 19, "days": 20, "rise": 0.86}
+        acc_watch_save(datetime(2026, 12, 18).date(), [],
+                       [("ASTS", st, {"high": 30.0, "low": 26.0, "close": 29.0})])
+        assert acc_watch_load()["syms"]["ASTS"]["kind"] == "near"
+        idx = pd.date_range("2026-12-21 09:30", "2026-12-21 15:45", freq="15min", tz=ny)
+        df = pd.DataFrame({"Open": 29.0, "High": 29.5, "Low": 28.8, "Close": 29.2}, index=idx)
+        for ts in ("11:30", "11:45", "12:00", "12:15"):                         # شمعة 11:30 تقفل 30.6
+            df.loc[pd.Timestamp(f"2026-12-21 {ts}", tz=ny), ["High", "Close"]] = [30.8, 30.6]
+        df.loc[pd.Timestamp("2026-12-21 12:15", tz=ny), "Close"] = 30.6
+        download_batches = lambda syms, n, **kw: iter([(s, df[df.index < cut[0]]) for s in syms])
+        sent = set()
+        cut = [pd.Timestamp("2026-12-21 11:30", tz=ny)]
+        assert scan_acc_breakout(sent, pd.Timestamp("2026-12-21 11:32", tz=ny)) == 0       # لسا داخل النطاق
+        cut[0] = pd.Timestamp("2026-12-21 12:30", tz=ny)
+        assert scan_acc_breakout(sent, pd.Timestamp("2026-12-21 12:32", tz=ny)) == 1       # أول إغلاق فوق 30
+        assert scan_acc_breakout(sent, pd.Timestamp("2026-12-21 12:40", tz=ny)) == 0       # ما يتكرر
+        print("✅ الانطلاق: داخل النطاق = لا | أول إغلاق ساعة فوق أعلى النطاق = تنبيه | ما يتكرر")
+        c = pd.DataFrame({"Open": [29, 30.5, 30.2], "High": [29.5, 30.8, 30.9], "Low": [28.8, 30.1, 30.0],
+                          "Close": [29.2, 30.6, 30.7]},
+                         index=pd.date_range("2026-12-21 09:30", periods=3, freq="60min", tz=ny))
+        c["end"] = c.index + pd.Timedelta(minutes=60)
+        assert acc_breakout_check(c, 30.0, c.index[0]) is None                         # الكسر صار قبل
+        assert acc_breakout_check(c.iloc[:2], 30.0, c.index[0])["pct"] > 0
+        print("✅ لو الكسر صار بشمعة قبل = ما يعيد التنبيه")
+    finally:
+        ACC_BO_FILE, download_batches, SWEEP_GAMMA, SHOW_SECTOR = saved
+    print("ACC BREAKOUT TEST OK")
 
 
 def acc_self_test():
@@ -5705,6 +5845,9 @@ def main():
                 print(_frihi_line(i, t, r) + "\n")
             print(f"{mon}: {len(hits)} سهم من {ready}")
         return
+    if "--accbotest" in sys.argv:
+        acc_bo_self_test()
+        return
     if "--acccmdtest" in sys.argv:
         acc_cmd_self_test()
         return
@@ -5796,7 +5939,8 @@ def main():
             pw4h_txt += f" + سحب سيولة الاثنين يوم الثلاثاء فريم ساعة، إغلاق بجسم كامل ({len(MONTUE_SYMBOLS)} سهم)"
         if ENABLE_ACC:
             pw4h_txt += (f" + قائمة التجميع الطويل (دارك بول متكرر من FINRA، {DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق، "
-                         f"{ACC_SCAN_AFTER_NY[0]}:{ACC_SCAN_AFTER_NY[1]:02d} نيويورك)")
+                         f"{ACC_SCAN_AFTER_NY[0]}:{ACC_SCAN_AFTER_NY[1]:02d} نيويورك)"
+                         + (" + 🚀 انطلاق من تجميع (إغلاق ساعة فوق أعلى النطاق)" if ENABLE_ACC_BO else ""))
         if ENABLE_DSWP:
             pw4h_txt += (f" + سحب قاع/قمة سوينق يومي ({DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق، "
                          f"أقصى {DSWP_MAX_PER_SIDE} لكل قسم مع صورة، بعد الإغلاق)")
@@ -5829,6 +5973,7 @@ def main():
             threading.Thread(target=darkpool_loop, daemon=True, name="darkpool").start()
 
     pwl_last = 0.0
+    acc_bo_last = 0.0
     montue_last = 0.0
     ifvg_last = None
     was_open = None
@@ -5856,6 +6001,15 @@ def main():
             except Exception as e:
                 log(f"سحب الاثنين: خطأ - {e}")
             montue_last = time.time()
+
+        # (23) 🚀 انطلاق من تجميع - سهم من قائمة التجميع يقفل ساعة فوق أعلى نطاقه - كل 5 دقايق وقت السوق
+        if ENABLE_ACC and ENABLE_ACC_BO and (once or acc_bo_session()) \
+                and time.time() - acc_bo_last >= ACC_BO_EVERY_MIN * 60:
+            try:
+                scan_acc_breakout(gap_sent)
+            except Exception as e:
+                log(f"انطلاق من تجميع: خطأ - {e}")
+            acc_bo_last = time.time()
 
         # (1) الإنفيرجن IFVG - فريم ساعة و4 ساعات - بعد إغلاق كل ساعة بدقيقة
         if ENABLE_IFVG and (ENABLE_IFVG_1H or ENABLE_IFVG_4H):
