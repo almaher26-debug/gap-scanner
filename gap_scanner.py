@@ -60,8 +60,8 @@
 (23) قائمة التجميع الطويل - دارك بول متكرر - الأسهم الأمريكية 2 مليار وفوق - من FINRA (20 ديسمبر 2026)
     - كل يوم سوق 8 الصبح نيويورك (4 العصر الرياض بالشتاء) قبل الافتتاح، على بيانات FINRA لين أمس
     - DPI = نسبة الشورت في التداول خارج البورصات | فوق 50% = صانع السوق يبيع شورت لمشترين = ضغط شراء (تقدير)
-    - الشروط: DPI آخر 20 يوم 55% وفوق + 14 يوم أو أكثر فوق 50% + حجم التداول خارج البورصات زاد 20%
-      عن الـ30 يوم اللي قبلها + السعر جانبي (النطاق 20% وأقل، والتغير من -8% إلى +12%)
+    - الشروط: DPI آخر 20 يوم 55% وفوق + 14 يوم أو أكثر فوق 50% + DPI أعلى من معدل السهم نفسه
+      بالـ30 يوم اللي قبلها بـ3 نقاط وفوق (ACC_DPI_REL) + حجم التداول خارج البورصات زاد 20% عن الـ30 يوم اللي قبلها + السعر جانبي (النطاق 20% وأقل، والتغير من -8% إلى +12%)
     - 🟡 قريبة (أقوى 10): DPI والاستمرار تحققوا والسعر جانبي، بس الحجم ما زاد (ACC_NEAR = False يشيلها)
     - 🚀 انطلاق من تجميع: سهم من القائمتين يقفل شمعة ساعة فوق أعلى نطاقه الجانبي (الـ20 يوم) = تنبيه فوري
       وقت السوق، تنبيه واحد لكل سهم لكل قائمة | ENABLE_ACC_BO = False يطفيه | --accbotest تجربة بدون نت
@@ -2496,6 +2496,8 @@ ACC_DAYS = 20                      # فترة التجميع (أيام تداو�
 ACC_BASE_DAYS = 30                 # الفترة اللي قبلها للمقارنة
 ACC_MIN_DAYS = 18                  # أقل عدد أيام فيها بيانات للسهم بالفترة
 ACC_DPI_MIN = 0.55                 # متوسط DPI بالفترة (موزون بالحجم)
+ACC_DPI_REL = True                 # True = DPI لازم يرتفع عن متوسط السهم نفسه بالـ30 يوم اللي قبلها | False = بدون
+ACC_DPI_REL_MIN = 0.03             # كم يرتفع (0.03 = 3 نقاط، مثلاً من 52% إلى 55%)
 ACC_DPI_DAY = 0.50                 # اليوم "تجميع" لو DPI فوق كذا
 ACC_PERSIST_MIN = 14               # أقل عدد أيام تجميع من الـ20
 ACC_VOL_RISE = 1.2                 # حجم خارج البورصات (متوسط الفترة) ÷ متوسط الفترة اللي قبلها
@@ -2568,26 +2570,34 @@ def acc_dark_stats(hist, sym):
     """إحصائيات الدارك بول للسهم من hist، أو None لو البيانات ناقصة."""
     recent, base = hist[-ACC_DAYS:], hist[:-ACC_DAYS][-ACC_BASE_DAYS:]
     r = [x[1][sym] for x in recent if sym in x[1] and x[1][sym][1] > 0]
-    b = [x[1][sym][1] for x in base if sym in x[1] and x[1][sym][1] > 0]
+    b = [x[1][sym] for x in base if sym in x[1] and x[1][sym][1] > 0]
     if len(r) < ACC_MIN_DAYS or len(b) < ACC_BASE_DAYS // 2:
         return None
     sv, tv = sum(x[0] for x in r), sum(x[1] for x in r)
+    bsv, btv = sum(x[0] for x in b), sum(x[1] for x in b)
     persist = sum(1 for x in r if x[0] / x[1] >= ACC_DPI_DAY)
-    rise = (tv / len(r)) / (sum(b) / len(b)) if sum(b) else 0
+    rise = (tv / len(r)) / (btv / len(b)) if btv else 0
     last5 = [x[0] / x[1] for x in r[-5:]]
+    dpi_base = bsv / btv if btv else 0
     return {"dpi": sv / tv, "persist": persist, "days": len(r), "rise": rise,
-            "dark_vol": tv / len(r), "dpi5": sum(last5) / len(last5)}
+            "dark_vol": tv / len(r), "dpi5": sum(last5) / len(last5),
+            "dpi_base": dpi_base, "dpi_rel": sv / tv - dpi_base}
+
+
+def acc_rel_ok(st):
+    """DPI ارتفع عن متوسط السهم نفسه (عشان ما يطلع سهم نسبته عالية دايماً)."""
+    return not ACC_DPI_REL or st["dpi_rel"] >= ACC_DPI_REL_MIN
 
 
 def acc_dark_near(st):
     """تجميع بالنسبة والاستمرار بدون زيادة الحجم."""
     return (st is not None and st["dpi"] >= ACC_DPI_MIN and st["persist"] >= ACC_PERSIST_MIN
-            and st["rise"] < ACC_VOL_RISE)
+            and acc_rel_ok(st) and st["rise"] < ACC_VOL_RISE)
 
 
 def acc_dark_ok(st):
     return (st is not None and st["dpi"] >= ACC_DPI_MIN and st["persist"] >= ACC_PERSIST_MIN
-            and st["rise"] >= ACC_VOL_RISE)
+            and acc_rel_ok(st) and st["rise"] >= ACC_VOL_RISE)
 
 
 def acc_price_stats(daily, upto):
@@ -2647,7 +2657,8 @@ def _acc_line(i, t, st, px):
     share = (f" | {st['dark_vol'] / px['vol'] * 100:.0f}% من تداوله خارج البورصات"
              if px.get("vol") else "")
     return (f"{i}) ${t}{sec_tag(t)}" + (f" | {cap / 1e9:,.1f} مليار" if cap else "") + "\n"
-            f"DPI {st['dpi'] * 100:.0f}% | {st['persist']}/{st['days']} يوم تجميع | آخر 5 أيام {st['dpi5'] * 100:.0f}%\n"
+            f"DPI {st['dpi'] * 100:.0f}% (معدله قبل {st['dpi_base'] * 100:.0f}%، {st['dpi_rel'] * 100:+.0f} نقطة)"
+            f" | {st['persist']}/{st['days']} يوم تجميع | آخر 5 أيام {st['dpi5'] * 100:.0f}%\n"
             f"الحجم خارج البورصات ×{st['rise']:.1f} عن الشهر اللي قبله{share}\n"
             f"السعر {px['close']:.2f} | {ACC_DAYS} يوم: {px['chg']:+.1f}% | النطاق {px['low']:.2f}-{px['high']:.2f}"
             f" ({px['range']:.0f}%)")
@@ -2658,7 +2669,9 @@ def acc_send(day, hits, total, prefix="", near=None):
     near_top = (near or [])[:ACC_NEAR_TOP]
     head = (f"{prefix}🏦 قائمة التجميع الطويل — دارك بول متكرر (FINRA لين {day:%Y-%m-%d})\n"
             f"آخر {ACC_DAYS} يوم تداول: DPI {ACC_DPI_MIN * 100:.0f}% وفوق، و{ACC_PERSIST_MIN} يوم أو أكثر فوق "
-            f"{ACC_DPI_DAY * 100:.0f}%، والحجم خارج البورصات زاد {(ACC_VOL_RISE - 1) * 100:.0f}% وفوق، والسعر جانبي\n"
+            f"{ACC_DPI_DAY * 100:.0f}%"
+            + (f"، وDPI أعلى من معدل السهم نفسه بـ{ACC_DPI_REL_MIN * 100:.0f} نقاط وفوق" if ACC_DPI_REL else "")
+            + f"، والحجم خارج البورصات زاد {(ACC_VOL_RISE - 1) * 100:.0f}% وفوق، والسعر جانبي\n"
             "DPI = نسبة الشورت في التداول خارج البورصات — عالي = صانع السوق يعبّي مشترين كبار (تقدير)\n"
             f"الأسهم: {DSWP_MIN_MARKET_CAP / 1e9:g} مليار وفوق ({total} سهم) | طلع {len(hits)}"
             + (f" — هذي أقوى {len(top)}" if len(hits) > len(top) else ""))
@@ -2866,13 +2879,16 @@ def acc_self_test():
 
     def rows(i):
         recent = i >= ACC_BASE_DAYS
-        return {"ACCU": (580 if recent else 470, 1000 if recent else 700),   # DPI 58%، الحجم ×1.43
+        return {"ACCU": (580 if recent else 350, 1000 if recent else 700),   # DPI 58% (كان 50%)، الحجم ×1.43
                 "FLAT": (500, 1000),                                         # DPI 50% = عادي
                 "DROP": (600, 500 if recent else 1000),                      # DPI عالي بس الحجم نزل
-                "RUN": (700, 1200 if recent else 800),                       # يعدّي الدارك بس السعر طار
-                "QUIET": (570, 1000)}                                        # DPI 57% بدون زيادة حجم = قريبة
+                "RUN": (700 if recent else 400, 1200 if recent else 800),    # يعدّي الدارك بس السعر طار
+                "QUIET": (570 if recent else 500, 1000),                     # DPI 57% (كان 50%) بدون زيادة حجم = قريبة
+                "HIGH": (600, 1000 if recent else 700)}                     # DPI 60% دايماً = معدله الطبيعي
     hist = [(d, rows(i)) for i, d in enumerate(days)]
-    st = {s: acc_dark_stats(hist, s) for s in ("ACCU", "FLAT", "DROP", "RUN", "QUIET")}
+    st = {s: acc_dark_stats(hist, s) for s in ("ACCU", "FLAT", "DROP", "RUN", "QUIET", "HIGH")}
+    assert not acc_dark_ok(st["HIGH"]) and not acc_dark_near(st["HIGH"])
+    print("✅ DPI 60% كل يوم بس هذا معدله من قبل = ما ينحسب تجميع")
     assert not acc_dark_ok(st["QUIET"]) and acc_dark_near(st["QUIET"]) and not acc_dark_near(st["ACCU"])
     assert not acc_dark_near(st["FLAT"])
     print("✅ قريبة: DPI 57% كل يوم بدون زيادة حجم = قريبة | الكاملة ما تتكرر بالقريبة")
@@ -2966,33 +2982,42 @@ def acc_report(sym, upto=None):
     L = [f"🔎 قياس التجميع — ${sym} (FINRA لين {last_day:%Y-%m-%d})", ""]
     checks = []
     if st:
-        checks += [st["dpi"] >= ACC_DPI_MIN, st["persist"] >= ACC_PERSIST_MIN, st["rise"] >= ACC_VOL_RISE]
+        dc = [st["dpi"] >= ACC_DPI_MIN, st["persist"] >= ACC_PERSIST_MIN, acc_rel_ok(st)]
+        vol_ok = st["rise"] >= ACC_VOL_RISE
         L += [f"آخر {st['days']} يوم تداول:",
-              f"{ok(checks[0])} متوسط DPI: {st['dpi'] * 100:.0f}% (الشرط {ACC_DPI_MIN * 100:.0f}% وفوق)",
-              f"{ok(checks[1])} أيام التجميع: {st['persist']}/{st['days']} (الشرط {ACC_PERSIST_MIN} وفوق)",
-              f"{ok(checks[2])} الحجم خارج البورصات: ×{st['rise']:.2f} عن الـ{ACC_BASE_DAYS} يوم اللي قبلها "
+              f"{ok(dc[0])} متوسط DPI: {st['dpi'] * 100:.0f}% (الشرط {ACC_DPI_MIN * 100:.0f}% وفوق)",
+              f"{ok(dc[1])} أيام التجميع: {st['persist']}/{st['days']} (الشرط {ACC_PERSIST_MIN} وفوق)"]
+        if ACC_DPI_REL:
+            L.append(f"{ok(dc[2])} DPI مقابل معدل السهم نفسه: {st['dpi_base'] * 100:.0f}% ← {st['dpi'] * 100:.0f}% "
+                     f"({st['dpi_rel'] * 100:+.1f} نقطة، الشرط +{ACC_DPI_REL_MIN * 100:g} وفوق)")
+        L += [f"{ok(vol_ok)} الحجم خارج البورصات: ×{st['rise']:.2f} عن الـ{ACC_BASE_DAYS} يوم اللي قبلها "
               f"(الشرط ×{ACC_VOL_RISE:g})",
               f"آخر 5 أيام: DPI {st['dpi5'] * 100:.0f}%"]
     else:
+        dc, vol_ok = [], False
         L.append(f"⚠️ البيانات ناقصة ({len(hist)} يوم) — ما أقدر أحسب الشروط كاملة")
+    pc = []
     if px:
-        checks += [px["range"] <= ACC_MAX_RANGE_PCT, ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1]]
-        L += [f"{ok(checks[-2])} نطاق السعر: {px['low']:.2f}-{px['high']:.2f} ({px['range']:.0f}%، "
+        pc = [px["range"] <= ACC_MAX_RANGE_PCT, ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1]]
+        L += [f"{ok(pc[0])} نطاق السعر: {px['low']:.2f}-{px['high']:.2f} ({px['range']:.0f}%، "
               f"الشرط {ACC_MAX_RANGE_PCT:g}% وأقل)",
-              f"{ok(checks[-1])} تغير السعر: {px['chg']:+.1f}% (الشرط من {ACC_CHANGE_RANGE[0]:+g}% إلى "
+              f"{ok(pc[1])} تغير السعر: {px['chg']:+.1f}% (الشرط من {ACC_CHANGE_RANGE[0]:+g}% إلى "
               f"{ACC_CHANGE_RANGE[1]:+g}%)"]
         if px.get("vol") and st:
             L.append(f"التداول خارج البورصات: {st['dark_vol'] / px['vol'] * 100:.0f}% من تداوله")
     else:
         L.append("⚠️ ما قدرت أجيب سعر السهم من ياهو")
-    n_ok, n_all = sum(checks), (3 if st else 0) + (2 if px else 0)
+    shown = (dc if ACC_DPI_REL else dc[:2]) + ([vol_ok] if st else []) + pc
+    n_ok, n_all = sum(shown), len(shown)
     L.append("")
-    if st and px and n_ok == n_all:
+    if st and px and all(dc) and vol_ok and all(pc):
         L.append("🟢 النتيجة: عليه تجميع — الشروط كلها تحققت (يطلع بالقائمة لو قيمته 2 مليار وفوق)")
-    elif st and px and checks[0] and checks[1] and not checks[2] and all(checks[3:]):
+    elif st and px and all(dc) and not vol_ok and all(pc):
         L.append("🟡 النتيجة: قريبة — تجميع بالنسبة والاستمرار بس الحجم ما زاد (يطلع بقسم قريبة)")
-    elif st and all(checks[:3]):
+    elif st and all(dc) and vol_ok:
         L.append("🟡 النتيجة: فيه تجميع بالدارك بول، بس السعر مو جانبي")
+    elif st and dc[0] and dc[1] and not dc[2]:
+        L.append(f"⚪ النتيجة: DPI عالي بس هذا معدله الطبيعي (ما ارتفع عن الـ{ACC_BASE_DAYS} يوم اللي قبلها) — ما ينحسب تجميع")
     else:
         L.append(f"⚪ النتيجة: تحقق {n_ok} من {n_all} شروط — ما ينحسب تجميع")
     if after and px:
@@ -3042,7 +3067,7 @@ def acc_cmd_self_test():
     data = {}
     for i, d in enumerate(days):
         recent = i >= len(days) - ACC_DAYS
-        data[d.strftime("%Y%m%d")] = {"IONQ": (6000 if recent else 4700, 10000 if recent else 7000)}
+        data[d.strftime("%Y%m%d")] = {"IONQ": (6000 if recent else 3500, 10000 if recent else 7000)}
     idx = pd.to_datetime(list(pd.bdate_range(end="2026-12-18", periods=90).date))
     px = pd.DataFrame({"Open": 30.0, "High": 31.5, "Low": 28.5, "Close": 30.0, "Volume": 30000.0}, index=idx)
     px.loc[px.index > pd.Timestamp("2026-11-13"), ["Close", "High"]] = [45.0, 46.0]
