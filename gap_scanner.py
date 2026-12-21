@@ -61,7 +61,7 @@
     - كل يوم سوق 8 الصبح نيويورك (4 العصر الرياض بالشتاء) قبل الافتتاح، على بيانات FINRA لين أمس
     - DPI = نسبة الشورت في التداول خارج البورصات | فوق 50% = صانع السوق يبيع شورت لمشترين = ضغط شراء (تقدير)
     - الشروط: DPI آخر 20 يوم 55% وفوق + 14 يوم أو أكثر فوق 50% + DPI أعلى من معدل السهم نفسه
-      بالـ30 يوم اللي قبلها بـ3 نقاط وفوق (ACC_DPI_REL) + حجم التداول خارج البورصات زاد 20% عن الـ30 يوم اللي قبلها + السعر جانبي (النطاق 20% وأقل، والتغير من -8% إلى +12%)
+      بالـ30 يوم اللي قبلها بـ3 نقاط وفوق (ACC_DPI_REL) + حجم التداول خارج البورصات زاد 20% عن الـ30 يوم اللي قبلها + السعر جانبي (النطاق 20% وأقل، و40% للي قيمته تحت 2 مليار، والتغير من -8% إلى +12%)
     - 🟡 قريبة (أقوى 10): DPI والاستمرار تحققوا والسعر جانبي، بس الحجم ما زاد | مطفية (22 ديسمبر 2026)، ACC_NEAR = True يرجعها
     - 🚀 انطلاق من تجميع: سهم من القائمتين يقفل شمعة ساعة فوق أعلى نطاقه الجانبي (الـ20 يوم) = تنبيه فوري
       وقت السوق، تنبيه واحد لكل سهم لكل قائمة | ENABLE_ACC_BO = False يطفيه | --accbotest تجربة بدون نت
@@ -69,6 +69,8 @@
     - 🆕 الجديد بالقائمة، وكم يوم للسهم فيها وتغير سعره من وقتها، و🚪 مين طلع منها (acc_track.json في /data)
     - 🔹 قائمة ثانية للأسهم الصغيرة (100 مليون - 2 مليار، النطاق 40% وأقل، تداول مليون$ باليوم وفوق)
       نفس شروط DPI | مطفية: القائمة الأساسية صارت من 50 مليون | ACC_SMALL=1 في Railway يرجعها | --accnow --small على بيانات حقيقية (22 ديسمبر 2026)
+    - بطاقة لحالها لكل سهم: الاختراق، الوقف (أسفل النطاق)، القيمة السوقية، النشاط، الشرعية (فحص مبدئي بحدود
+      أيوفي)، الأخبار (ألباكا ثم ياهو) | تنرسل مرة وحدة من يوم يدخل السهم، وبعدها ينكتب بالملخص "مستمر"
     - أقوى 20 سهم | ENABLE_ACC = False يطفيه | --acctest تجربة بدون نت | --accnow [--send] على بيانات حقيقية
     - 🔎 أمر بالقروب: "تجميع IONQ" أو "تجميع IONQ 2026-11-15" = تقرير السهم (DPI يوم بيوم + الشروط
       + وش صار للسعر بعد التاريخ) | ACC_CMD = False يطفيه | --acccmdtest تجربة بدون نت
@@ -2555,6 +2557,8 @@ ACC_DPI_DAY = 0.50                 # اليوم "تجميع" لو DPI فوق ك�
 ACC_PERSIST_MIN = 14               # أقل عدد أيام تجميع من الـ20
 ACC_VOL_RISE = 1.2                 # حجم خارج البورصات (متوسط الفترة) ÷ متوسط الفترة اللي قبلها
 ACC_MAX_RANGE_PCT = 20.0           # السعر جانبي: (أعلى - أقل) ÷ أقل بالفترة، كذا % وأقل
+ACC_MID_CAP = 2_000_000_000        # اللي تحت كذا يستخدم النطاق الأوسع
+ACC_MAX_RANGE_MID_PCT = 40.0       # النطاق للأسهم تحت ACC_MID_CAP: كذا % وأقل
 ACC_CHANGE_RANGE = (-8.0, 12.0)    # تغير السعر بالفترة بين كذا وكذا % (ما طار ولا انهار)
 ACC_TOP = 20                       # كم سهم بالقائمة
 ACC_NEAR = False                   # 🟡 "قريبة": DPI والاستمرار تحققوا والسعر جانبي، بس الحجم ما زاد (مثل CHWY و CPRT)
@@ -2739,12 +2743,17 @@ def acc_small_universe():
     return sorted(caps)
 
 
-def acc_price_ok(px, small=False):
+def acc_max_range(cap):
+    """أقصى نطاق جانبي حسب القيمة السوقية (ما عرفناها = الحد الأضيق)."""
+    return ACC_MAX_RANGE_MID_PCT if cap and cap < ACC_MID_CAP else ACC_MAX_RANGE_PCT
+
+
+def acc_price_ok(px, small=False, cap=None):
     if small:
         return (px is not None and px["range"] <= ACC_SMALL_MAX_RANGE_PCT
                 and ACC_SMALL_CHANGE_RANGE[0] <= px["chg"] <= ACC_SMALL_CHANGE_RANGE[1]
                 and px["vol"] * px["close"] >= ACC_SMALL_MIN_DOLLAR)
-    return (px is not None and px["range"] <= ACC_MAX_RANGE_PCT
+    return (px is not None and px["range"] <= acc_max_range(cap)
             and ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1])
 
 
@@ -2776,16 +2785,13 @@ def acc_track(day, hits, near, save=False, path=None):
             o = old.get(t)
             syms[t] = {"n": o["n"] + 1 if o else 1, "first": o["first"] if o else str(day),
                        "px": o["px"] if o else px["close"], "kind": kind,
+                       "sent": bool(o and o.get("sent")),       # انرسلت بطاقته من يوم دخل القائمة
                        "new": gap is not None and not o,
                        "up": bool(o and o["kind"] == "near" and kind == "full")}
     left = sorted(((t, o["n"]) for t, o in old.items() if t not in syms), key=lambda x: (-x[1], x[0]))
     out = {"day": str(day), "syms": syms, "left": left}
     if save:
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(out, f)
-        except Exception as e:
-            log(f"التجميع: ما قدرت أحفظ متابعة القائمة: {e}")
+        acc_track_save(out, path)
     return out
 
 
@@ -2824,7 +2830,7 @@ def acc_scan(symbols, upto=None, keep=None, small=False):
                                   prepost=False):
         try:
             px = acc_price_stats(df, last_day)
-            if acc_price_ok(px, small):
+            if acc_price_ok(px, small, _ACC_CAPS.get(t)):
                 (hits if t in cands else near).append((t, cands.get(t) or near_c[t], px))
         except Exception as e:
             log(f"التجميع: {t}: {e}")
@@ -2849,7 +2855,159 @@ def _acc_line(i, t, st, px, tr=None):
             f" ({px['range']:.0f}%)")
 
 
-def acc_send(day, hits, total, prefix="", near=None, track=None, small=False):
+# ---- بطاقة لكل سهم: الاختراق، الوقف، القيمة، النشاط، الشرعية، الأخبار ----
+ACC_CARD_SLEEP = 3.2                   # ثواني بين البطاقات (تيليجرام: 20 رسالة بالدقيقة للقروب)
+ACC_NEWS_DAYS = 7                      # الأخبار خلال آخر كذا يوم
+ACC_NEWS_MAX = 2                       # كم خبر يكتب بالبطاقة
+ACC_NEWS_MAX_SYMS = 5                  # خبر مذكور فيه أكثر من كذا سهم = خبر عام، ما ينحسب
+# الفحص الشرعي المبدئي على حدود معيار أيوفي 21: الدين 30%، الودائع 30% من القيمة السوقية، الدخل المحرم 5%
+# ⚠️ حساب آلي من بيانات ياهو، مو فتوى ولا تصنيف هيئة شرعية
+_SH_NO = re.compile(r"^banks|^insurance|credit services|capital markets|mortgage|financial conglomerates|tobacco"
+                    r"|brewers|wineries|gambling|casinos", re.I)
+_SH_ASK = re.compile(r"entertainment|broadcasting|restaurants|lodging|asset management|aerospace & defense"
+                     r"|shell companies|grocery|packaged foods|food distribution|confectioners", re.I)
+_SH_WORDS = re.compile(r"\b(alcohol\w*|wines?|beers?|spirits|casinos?|gambling|sports betting|pork|tobacco|cannabis)\b", re.I)
+
+
+def acc_sharia(industry, summary, cap, debt, cash, int_income, revenue):
+    """(النتيجة، [الأسباب]) — فحص مبدئي. None = الرقم مو متوفر."""
+    if not industry:
+        return "⚪ غير معروف", ["نشاط الشركة ما توفر"]
+    if _SH_NO.search(industry):
+        return "❌ غير شرعي (مبدئياً)", ["نشاطها الأساسي غير متوافق"]
+    bad, ask, miss = [], [], []
+    if _SH_ASK.search(industry):
+        ask.append("نشاطها يحتاج مراجعة")
+    w = _SH_WORDS.search(summary or "")
+    if w:
+        ask.append(f"وصف الشركة فيه: {w.group(1)}")
+    if cap and debt is not None:
+        (bad if debt / cap > 0.30 else []).append(f"الدين {debt / cap * 100:.0f}% من قيمتها (الحد 30%)")
+    else:
+        miss.append("الدين")
+    if cap and cash is not None:                      # ياهو ما يفصل الكاش اللي عليه فايدة، فالزيادة = مراجعة مو رفض
+        (ask if cash / cap > 0.30 else []).append(f"الكاش {cash / cap * 100:.0f}% من قيمتها (الحد 30% لو عليه فايدة)")
+    else:
+        miss.append("الكاش")
+    if int_income is None or revenue is None:
+        miss.append("دخل الفوائد")
+    elif revenue > 0:
+        (bad if int_income / revenue > 0.05 else []).append(
+            f"دخل الفوائد {int_income / revenue * 100:.0f}% من الإيراد (الحد 5%)")
+    elif int_income > 0:
+        ask.append("ما عندها إيراد، ودخلها من الفوائد")
+    if bad:
+        return "❌ غير شرعي (مبدئياً)", bad + ask
+    if ask:
+        return "⚠️ مشكوك فيه - يحتاج مراجعة", ask
+    if miss:
+        return "⚪ ما اكتمل الفحص", ["ناقص: " + "، ".join(miss)]
+    return "✅ شرعي (مبدئياً)", ["النشاط والدين والكاش ودخل الفوائد داخل الحدود"]
+
+
+def acc_news(sym, tk=None, now=None):
+    """أخبار السهم بآخر ACC_NEWS_DAYS يوم [(الوقت، العنوان)] من الأحدث، أو None لو ما قدرنا نتحقق."""
+    now = now or pd.Timestamp.now(tz="UTC")
+    start, got = now - pd.Timedelta(days=ACC_NEWS_DAYS), None
+    if ALPACA_KEY and ALPACA_SECRET:
+        try:
+            js = _alpaca_data_get("/v1beta1/news", {"symbols": sym, "start": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                                                   "limit": 50, "sort": "desc"})
+            got = [(pd.Timestamp(n["created_at"]), n["headline"]) for n in js.get("news") or []
+                   if n.get("headline") and len(n.get("symbols") or []) <= ACC_NEWS_MAX_SYMS]
+        except Exception as e:
+            log(f"أخبار {sym}: ألباكا: {e}")
+    if not got and tk is not None:                    # احتياطي / تأكيد من ياهو
+        try:
+            with _YF_LOCK:
+                items = tk.news
+            if items is not None:
+                got = got or []
+                for n in items:
+                    c = n.get("content") or n
+                    ts = (pd.Timestamp(c["pubDate"]) if c.get("pubDate")
+                          else pd.Timestamp(c["providerPublishTime"], unit="s", tz="UTC"))
+                    if c.get("title") and ts >= start:
+                        got.append((ts, c["title"]))
+        except Exception as e:
+            log(f"أخبار {sym}: ياهو: {e}")
+    return None if got is None else sorted(got, key=lambda x: x[0], reverse=True)
+
+
+def _cap_txt(cap):
+    return f"{cap / 1e9:,.1f} مليار$" if cap >= 1e9 else f"{cap / 1e6:,.0f} مليون$"
+
+
+def acc_info_lines(sym):
+    """أسطر القيمة السوقية والنشاط والشرعية والأخبار. أي معلومة ما توفرت تنكتب "ما توفرت" وما توقف التنبيه."""
+    info, tk, inc, rev = {}, None, None, None
+    try:
+        import yfinance as yf
+        with _YF_LOCK:
+            tk = yf.Ticker(sym)
+            info = tk.info or {}
+    except Exception as e:
+        log(f"بطاقة {sym}: معلومات ياهو: {e}")
+    industry = info.get("industry") or ""
+    if industry and not _SH_NO.search(industry):
+        try:
+            with _YF_LOCK:
+                q = tk.income_stmt
+            for row in ("Interest Income", "Interest Income Non Operating"):
+                if row in q.index and pd.notna(q.loc[row].iloc[0]):
+                    inc = float(q.loc[row].iloc[0])
+                    break
+            if "Total Revenue" in q.index and pd.notna(q.loc["Total Revenue"].iloc[0]):
+                rev = float(q.loc["Total Revenue"].iloc[0])
+        except Exception as e:
+            log(f"بطاقة {sym}: قائمة الدخل: {e}")
+    cap = _ACC_CAPS.get(sym) or _DSWP_CAPS.get(sym) or _ACC_SMALL_CAPS.get(sym) or info.get("marketCap")
+    sec = sector_of(sym) if SHOW_SECTOR else ""
+    verdict, why = acc_sharia(industry, info.get("longBusinessSummary"), cap, info.get("totalDebt"),
+                              info.get("totalCash"), inc, rev)
+    L = [f"💵 القيمة السوقية: {_cap_txt(cap) if cap else 'ما توفرت'}",
+         f"🏢 النشاط: {' — '.join(x for x in (sec, industry) if x) or 'ما توفر'}",
+         f"🕌 الشرعية: {verdict}", f"   {' | '.join(why)}"]
+    news = acc_news(sym, tk)
+    if news is None:
+        L.append("📰 الأخبار: ما قدرت أتحقق")
+    elif not news:
+        L.append(f"📰 الأخبار: ما لقيت عليه أخبار (آخر {ACC_NEWS_DAYS} أيام)")
+    else:
+        L.append(f"📰 الأخبار: عليه أخبار ({len(news)} بآخر {ACC_NEWS_DAYS} أيام)")
+        L += [f"   • {ts.tz_convert(LOCAL_TZ):%m-%d}: {h[:140]}" for ts, h in news[:ACC_NEWS_MAX]]
+    return L
+
+
+def _px(v):
+    return f"{v:.2f}" if v >= 1 else f"{v:.4f}"
+
+
+def acc_card(t, st, px, tr=None, day=None):
+    """بطاقة سهم واحد من قائمة التجميع."""
+    hi, lo, cl = px["high"], px["low"], px["close"]
+    return "\n".join([
+        f"🏦 تجميع — ${t}",
+        f"💪 القوة {acc_score(st, px)}/100{_acc_track_txt(tr, px)}", "",
+        f"السعر: {_px(cl)}",
+        f"🚀 الاختراق: إغلاق ساعة فوق {_px(hi)} ({(hi / cl - 1) * 100:+.1f}% من السعر)",
+        f"🛑 الوقف: تحت {_px(lo)} (أسفل النطاق، {(lo / hi - 1) * 100:.1f}% من الاختراق)", "",
+        *acc_info_lines(t), "",
+        f"DPI {st['dpi'] * 100:.0f}% (معدله قبل {st['dpi_base'] * 100:.0f}%) | {st['persist']}/{st['days']} يوم تجميع"
+        f" | الحجم خارج البورصات ×{st['rise']:.1f}",
+        f"آخر {ACC_DAYS} يوم: {px['chg']:+.1f}% | النطاق {px['range']:.0f}%" + (f" | FINRA لين {day}" if day else "")])
+
+
+def acc_track_save(track, path=None):
+    try:
+        with open(path or ACC_TRACK_FILE, "w", encoding="utf-8") as f:
+            json.dump(track, f)
+    except Exception as e:
+        log(f"التجميع: ما قدرت أحفظ متابعة القائمة: {e}")
+
+
+def acc_send(day, hits, total, prefix="", near=None, track=None, small=False, path=None):
+    """رسالة ملخص + بطاقة لكل سهم (مرة وحدة من يوم يدخل القائمة لين يطلع). path = ملف المتابعة."""
     top = hits[:ACC_TOP]
     near_top = (near or [])[:ACC_NEAR_TOP]
     trk = (track or {}).get("syms") or {}
@@ -2860,12 +3018,27 @@ def acc_send(day, hits, total, prefix="", near=None, track=None, small=False):
             f"آخر {ACC_DAYS} يوم تداول: DPI {ACC_DPI_MIN * 100:.0f}% وفوق، و{ACC_PERSIST_MIN} يوم أو أكثر فوق "
             f"{ACC_DPI_DAY * 100:.0f}%"
             + (f"، وDPI أعلى من معدل السهم نفسه بـ{ACC_DPI_REL_MIN * 100:.0f} نقاط وفوق" if ACC_DPI_REL else "")
-            + f"، والحجم خارج البورصات زاد {(ACC_VOL_RISE - 1) * 100:.0f}% وفوق، والسعر جانبي\n"
+            + f"، والحجم خارج البورصات زاد {(ACC_VOL_RISE - 1) * 100:.0f}% وفوق، والسعر جانبي "
+            f"(النطاق {ACC_MAX_RANGE_PCT:g}% وأقل، وتحت {ACC_MID_CAP / 1e9:g} مليار {ACC_MAX_RANGE_MID_PCT:g}%)\n"
             "DPI = نسبة الشورت في التداول خارج البورصات — عالي = صانع السوق يعبّي مشترين كبار (تقدير)\n"
             + ("⚠️ الصغيرة تذبذبها عالي وتطرح أسهم كثير، والأخبار تحركها فجأة\n" if small else "") +
             f"الأسهم: {caps_txt} ({total} سهم) | طلع {len(hits)}"
             + (f" — هذي أقوى {len(top)}" if len(hits) > len(top) else ""))
-    lines = [_acc_line(i, t, st, px, trk.get(t)) for i, (t, st, px) in enumerate(top, 1)] or ["ما فيه ولا سهم اليوم"]
+    cards = [h for h in top if not (trk.get(h[0]) or {}).get("sent")]
+    still = [h[0] for h in top if (trk.get(h[0]) or {}).get("sent")]
+    if path:                                          # يتسجل قبل الإرسال عشان ما تتكرر البطاقات
+        for t, _, _ in cards:
+            if t in trk:
+                trk[t]["sent"] = True
+        acc_track_save(track, path)
+    lines = []
+    if cards:
+        lines.append(f"👇 {len(cards)} بطاقة: " + " ".join(f"${t}" for t, _, _ in cards))
+    if still:
+        lines.append(f"🔁 مستمرة بالقائمة (بطاقتها انرسلت قبل): "
+                     + "، ".join(f"${t} (يوم {trk[t]['n']})" for t in still))
+    if not top:
+        lines.append("ما فيه ولا سهم اليوم")
     if ACC_NEAR and near is not None:
         lines.append(f"🟡 قريبة — DPI والاستمرار تحققوا والسعر جانبي، بس الحجم خارج البورصات ما زاد "
                      f"{(ACC_VOL_RISE - 1) * 100:.0f}% (شراء هادي) | طلع {len(near)}"
@@ -2885,7 +3058,13 @@ def acc_send(day, hits, total, prefix="", near=None, track=None, small=False):
     chunks.append(cur)
     for i, c in enumerate(chunks, 1):
         send_telegram(c + (f"\n\n({i}/{len(chunks)})" if len(chunks) > 1 else ""), kind="acc")
-        time.sleep(1)
+        time.sleep(ACC_CARD_SLEEP)
+    for t, st, px in cards:
+        try:
+            send_telegram(prefix + acc_card(t, st, px, trk.get(t), day), kind="acc")
+        except Exception as e:
+            log(f"بطاقة التجميع: {t}: {e}")
+        time.sleep(ACC_CARD_SLEEP)
     log(f"[{datetime.now():%H:%M}] قائمة التجميع ({day}): {len(hits)} سهم + {len(near or [])} قريبة")
 
 
@@ -2923,12 +3102,13 @@ def acc_maybe_start():
                 return
             with open(ACC_STATE, "w", encoding="utf-8") as f:   # يتسجل قبل الإرسال عشان ما يتكرر
                 f.write(today)
-            acc_send(day, hits, total, near=near, track=acc_track(day, hits, near, save=True))
-            acc_watch_save(day, hits, near)               # 🚀 قسم الانطلاق يراقب هالأسهم
+            acc_watch_save(day, hits, near)               # 🚀 قسم الانطلاق يراقب هالأسهم (قبل الإرسال، البطاقات تاخذ وقت)
+            acc_send(day, hits, total, near=near, track=acc_track(day, hits, near, save=True), path=ACC_TRACK_FILE)
             if small:
                 _, s_hits, s_total, s_near = acc_scan(small, upto=day, keep=keep, small=True)
                 acc_send(day, s_hits, s_total, near=s_near, small=True,
-                         track=acc_track(day, s_hits, s_near, save=True, path=ACC_SMALL_TRACK_FILE))
+                         track=acc_track(day, s_hits, s_near, save=True, path=ACC_SMALL_TRACK_FILE),
+                         path=ACC_SMALL_TRACK_FILE)
                 acc_watch_save(day, hits, near, s_hits, s_near)
         except Exception as e:
             log(f"التجميع: خطأ - {e}")
@@ -2997,6 +3177,7 @@ def _acc_bo_message(t, w, r, day):
             f"النطاق الجانبي ({ACC_DAYS} يوم): {w['low']:.2f} - {w['high']:.2f}\n"
             f"✅ شمعة {_fr_txt(ACC_BO_FRAME_MIN)} قفلت {r['close']:.2f} فوق أعلى النطاق {w['high']:.2f} "
             f"(+{r['pct']:.1f}%)\n"
+            f"🛑 الوقف: تحت {w['low']:.2f} (أسفل النطاق، {(w['low'] / r['close'] - 1) * 100:.1f}% من سعر الاختراق)\n"
             f"❌ إغلاق تحت {w['high']:.2f} = رجع داخل النطاق والاختراق ضعف\n"
             f"وقت الإغلاق: {t1:%Y-%m-%d %H:%M} (توقيتك)")
 
@@ -3030,7 +3211,7 @@ def scan_acc_breakout(sent, now=None):
             sent.add(key)
             _append_line(GAP_SENT_FILE, key)
             hits += 1
-            send_telegram(with_gamma(_acc_bo_message(t, syms[t], r, day), t, r["close"]), kind="acc", sym=t)
+            send_telegram(with_gamma(_acc_bo_message(t, syms[t], r, day) + "\n\n" + "\n".join(acc_info_lines(t)), t, r["close"]), kind="acc")
         except Exception as e:
             log(f"انطلاق من تجميع: {t}: {e}")
     free_memory()
@@ -3079,7 +3260,8 @@ def acc_bo_self_test():
 
 def acc_self_test():
     """python gap_scanner.py --acctest — يجرب الحساب والشروط والرسالة على بيانات وهمية بدون نت."""
-    global SHOW_SECTOR, ACC_TRACK_FILE
+    global SHOW_SECTOR, ACC_TRACK_FILE, ACC_CARD_SLEEP
+    ACC_CARD_SLEEP = 0
     days = list(pd.bdate_range(end="2026-12-18", periods=ACC_DAYS + ACC_BASE_DAYS).date)
 
     def rows(i):
@@ -3113,8 +3295,17 @@ def acc_self_test():
     print(f"✅ السعر: جانبي ({px_f['range']:.0f}% نطاق، {px_f['chg']:+.0f}%) = يعدّي | طار {px_r['chg']:+.0f}% = لا")
     wide = {**px_f, "close": 2.4, "low": 2.21, "high": 2.98, "range": 34.8, "chg": -5.0, "vol": 950_000}
     assert acc_price_ok(wide, small=True) and not acc_price_ok(wide)
+    assert acc_price_ok(wide, cap=1.63e8) and not acc_price_ok(wide, cap=2e9) and not acc_price_ok({**wide, "range": 41}, cap=1.63e8)
+    print("✅ النطاق: 35% يعدّي للي قيمته 163 مليون، وما يعدّي للي 2 مليار وفوق")
     assert not acc_price_ok({**wide, "vol": 100_000}, small=True) and not acc_price_ok({**wide, "range": 60}, small=True)
     print("✅ الصغيرة: نطاق 35% يعدّي بالصغيرة بس | تداول ضعيف أو نطاق 60% = لا")
+    sh = lambda *a: acc_sharia(*a)[0][0]
+    assert sh("Banks - Regional", "", 1e9, 0, 0, 0, 1) == "❌" and sh("", "", 1e9, 0, 0, 0, 1) == "⚪"
+    assert sh("Semiconductors", "chips", 1e9, 1e8, 1e8, 1e6, 1e8) == "✅"
+    assert sh("Semiconductors", "chips", 1e9, 4e8, 1e8, 1e6, 1e8) == "❌" and sh("Semiconductors", "", 1e9, 0, 0, 9e6, 1e8) == "❌"
+    assert sh("Biotechnology", "", 1e9, 0, 4e8, 0, 1e8) == "⚠" and sh("Biotechnology", "", 1e9, 0, 0, 1e6, 0) == "⚠"
+    assert sh("Semiconductors", "", 1e9, 0, 0, None, 1e8) == "⚪"
+    print("✅ الشرعية: بنك / دين 40% / فوائد 9% = ❌ | كاش 40% أو بدون إيراد = ⚠️ | بيانات ناقصة = ⚪ مو ✅")
     strong = {**st["ACCU"], "dpi": 0.70, "dpi_rel": 0.12, "rise": 2.0, "dpi5": 0.70}
     assert acc_score(strong, {**px_f, "range": 4.0}) == 100
     assert acc_score(strong, px_f) > acc_score(st["ACCU"], px_f) > acc_score(st["QUIET"], px_f) > 0
@@ -3230,11 +3421,19 @@ def acc_report(sym, upto=None):
     else:
         dc, vol_ok = [], False
         L.append(f"⚠️ البيانات ناقصة ({len(hist)} يوم) — ما أقدر أحسب الشروط كاملة")
-    pc = []
+    pc, cap = [], _ACC_CAPS.get(sym)
+    if px and not cap:
+        try:
+            import yfinance as yf
+            with _YF_LOCK:
+                cap = (yf.Ticker(sym).info or {}).get("marketCap")
+        except Exception as e:
+            log(f"أمر التجميع: قيمة {sym}: {e}")
     if px:
-        pc = [px["range"] <= ACC_MAX_RANGE_PCT, ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1]]
+        max_r = acc_max_range(cap)
+        pc = [px["range"] <= max_r, ACC_CHANGE_RANGE[0] <= px["chg"] <= ACC_CHANGE_RANGE[1]]
         L += [f"{ok(pc[0])} نطاق السعر: {px['low']:.2f}-{px['high']:.2f} ({px['range']:.0f}%، "
-              f"الشرط {ACC_MAX_RANGE_PCT:g}% وأقل)",
+              f"الشرط {max_r:g}% وأقل)",
               f"{ok(pc[1])} تغير السعر: {px['chg']:+.1f}% (الشرط من {ACC_CHANGE_RANGE[0]:+g}% إلى "
               f"{ACC_CHANGE_RANGE[1]:+g}%)"]
         if px.get("vol") and st:
@@ -6839,8 +7038,8 @@ def main():
         if day and "--send" in sys.argv:
             acc_send(day, hits, total, prefix="🧪 تجربة\n", near=near, small=sm)
         else:
-            for i, (t, st, px) in enumerate(hits[:ACC_TOP], 1):
-                print(_acc_line(i, t, st, px) + "\n")
+            for t, st, px in hits[:ACC_TOP]:
+                print(acc_card(t, st, px, day=day) + "\n")
             for i, (t, st, px) in enumerate(near[:ACC_NEAR_TOP], 1):
                 print("🟡 " + _acc_line(i, t, st, px) + "\n")
             print(f"{day}: {len(hits)} سهم + {len(near)} قريبة من {total}")
