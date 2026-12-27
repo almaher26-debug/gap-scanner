@@ -105,6 +105,11 @@
     - لكل سهم: جدار الكول، جدار البوت، نقطة الانقلاب، صافي القاما، أكثر سترايك عقود مفتوحة، أكثر سترايك فوليوم
     - ENABLE_GEX_DAILY = False يطفيه | python short_bot.py --gexnow [--send] [NVDA ...] تجربة حقيقية
 
+(25) نطاق سباكس اليومي بالانحراف المعياري - من آخر إغلاق لـ S&P 500 وإغلاق VIX
+    - كل يوم سوق 1 الظهر بتوقيت الرياض (EM_AT_LOCAL)، رسالة وحدة، وما يرسل بعطل السوق
+    - الانحراف = الإغلاق × (VIX ÷ 100) ÷ جذر 252 | ويكتب نطاق VIX1D معه لو بياناته موجودة
+    - ENABLE_EM_DAILY = False يطفيه | --emtest تجربة بدون نت | --emnow [--send] على بيانات حقيقية
+
 (17) صفقات الأوبشن الكبيرة - قائمة FLOW_SYMBOLS - بث ألباكا اللحظي (OPRA)
     - كل صفقة أوبشن بريميومها 500 ألف$ وفوق (FLOW_MIN_PREMIUM) على الأسهم المختارة
     - تنفيذات نفس العقد خلال ثانية = صفقة وحدة: بلوك / سبليت / سويب (أكثر من بورصة)
@@ -457,6 +462,15 @@ GEX_SYMBOLS = [s.strip().upper() for s in os.environ.get("GEX_SYMBOLS", "").spli
     "QQQ", "SPY", "^GSPC", "^NDX",
 ]
 GEX_DAILY_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gex_daily.txt")
+
+# ---- (25) نطاق سباكس اليومي بالانحراف المعياري (قبل الافتتاح) ----
+ENABLE_EM_DAILY = True           # True = يرسل نطاق اليوم | False = يطفيه
+EM_AT_LOCAL = (13, 0)            # وقت الإرسال بتوقيت الرياض (1 الظهر = 5 الفجر نيويورك بالشتاء / 6 بالصيف)
+EM_GIVEUP_LOCAL = (16, 0)           # لو البيانات ناقصة يعيد المحاولة لين هالوقت، وبعده يرسل إنها ما توفرت
+EM_UNTIL_LOCAL = (19, 0)            # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
+EM_RETRY_MIN = 5                 # كم دقيقة بين المحاولات
+EM_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "em_daily.txt")
+
 SWEEP_CHART_BARS = 30            # كم شمعة 4 ساعات تطلع بالصورة
 
 # ---- (17) صفقات الأوبشن الكبيرة - بث ألباكا اللحظي ----
@@ -4332,6 +4346,139 @@ def gex_daily_maybe_start():
     threading.Thread(target=run, daemon=True, name="gex_daily").start()
 
 
+# ================== (25) نطاق سباكس اليومي بالانحراف المعياري ==================
+def _nyse_holidays(year):
+    """عطل بورصة نيويورك الرسمية (بدون الإغلاقات الاستثنائية)."""
+    from pandas.tseries.holiday import (AbstractHolidayCalendar, GoodFriday, Holiday, USLaborDay,
+                                        USMartinLutherKingJr, USMemorialDay, USPresidentsDay,
+                                        USThanksgivingDay, nearest_workday, sunday_to_monday)
+    cal = AbstractHolidayCalendar(name="nyse_em", rules=[
+        Holiday("NewYear", month=1, day=1, observance=sunday_to_monday),   # السبت ما يتعوّض
+        USMartinLutherKingJr, USPresidentsDay, GoodFriday, USMemorialDay,
+        Holiday("Juneteenth", month=6, day=19, observance=nearest_workday),
+        Holiday("July4", month=7, day=4, observance=nearest_workday),
+        USLaborDay, USThanksgivingDay,
+        Holiday("Christmas", month=12, day=25, observance=nearest_workday)])
+    return {d.date() for d in cal.holidays(f"{year}-01-01", f"{year}-12-31")}
+
+
+def em_is_session(day):
+    return day.weekday() < 5 and day not in _nyse_holidays(day.year)
+
+
+def em_prev_session(day):
+    d = day - timedelta(days=1)
+    while not em_is_session(d):
+        d -= timedelta(days=1)
+    return d
+
+
+def em_sigma(close, vol):
+    """انحراف معياري واحد ليوم تداول، بالنقاط."""
+    return close * (vol / 100) / math.sqrt(252)
+
+
+def em_fetch(day):
+    """{الرمز: إغلاق الجلسة السابقة}. اللي ما له إغلاق بنفس تاريخ الجلسة السابقة ما ينحط."""
+    prev, out = em_prev_session(day), {}
+    for t, df in download_batches(["^GSPC", "^VIX", "^VIX1D"], 3, period="15d", interval="1d", prepost=False):
+        rows = df[[d.date() == prev for d in df.index]]
+        if len(rows):
+            v = float(rows["Close"].iloc[-1])
+            if v > 0:
+                out[t] = v
+    return prev, out
+
+
+def em_message(day, prev, px):
+    c, vix, v1 = px["^GSPC"], px["^VIX"], px.get("^VIX1D")
+    s = em_sigma(c, vix)
+    lines = [f"📐 نطاق سباكس المتوقع اليوم - {day:%Y-%m-%d}",
+             f"إغلاق {prev:%m-%d}: {c:,.2f} | VIX: {vix:.2f}",
+             f"الانحراف اليومي: ±{s:,.1f} نقطة ({s / c * 100:.2f}%)", ""]
+    for k, pct in ((1, "68%"), (2, "95%"), (3, "99.7%")):
+        lines.append(f"±{k} انحراف ({pct})\n🔴 أعلى: {c + k * s:,.0f}\n🟢 أدنى: {c - k * s:,.0f}\n")
+    if v1:
+        s1 = em_sigma(c, v1)
+        lines.append(f"حسب VIX1D ({v1:.2f}): ±{s1:,.1f} نقطة\n{c - s1:,.0f} إلى {c + s1:,.0f} (انحراف واحد)\n")
+    lines.append("النسب نظرية وتخص مكان الإغلاق، والسعر ممكن يلمس الحد ويرجع. النطاق يقدّر حجم الحركة، مو اتجاهها.")
+    return "\n".join(lines)
+
+
+def _em_sent_day():
+    try:
+        with open(EM_STATE, encoding="utf-8") as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return ""
+
+
+_em_running = threading.Event()
+_em_last_try = 0.0
+_em_done_day = None      # احتياط لو ما انحفظ الملف
+
+
+def em_daily_job(now):
+    global _em_done_day
+    day = now.date()
+    prev, px = em_fetch(day)
+    ok = "^GSPC" in px and "^VIX" in px
+    loc = now.tz_convert(LOCAL_TZ)
+    if not ok and (loc.hour, loc.minute) < EM_GIVEUP_LOCAL:
+        log(f"نطاق سباكس: بيانات {prev} ناقصة، أعيد بعد {EM_RETRY_MIN} دقايق")
+        return
+    _em_done_day = str(day)                     # يتسجل قبل الإرسال عشان ما يتكرر
+    try:
+        with open(EM_STATE, "w", encoding="utf-8") as f:
+            f.write(str(day))
+    except Exception as e:
+        log(f"نطاق سباكس: ما قدرت أحفظ اليوم: {e}")
+    if ok:
+        send_telegram(em_message(day, prev, px), kind="em")
+    else:
+        send_telegram(f"📐 نطاق سباكس - {day}\nما توفر إغلاق {prev} لسباكس أو VIX من ياهو، فما فيه نطاق اليوم.", kind="em")
+
+
+def em_daily_maybe_start(now=None):
+    """مرة كل يوم سوق من EM_AT_LOCAL (توقيت الرياض) - بخيط لحاله."""
+    global _em_last_try
+    if not ENABLE_EM_DAILY or _em_running.is_set():
+        return None
+    now = now or pd.Timestamp.now(tz=NY)
+    loc = now.tz_convert(LOCAL_TZ)
+    if not (EM_AT_LOCAL <= (loc.hour, loc.minute) < EM_UNTIL_LOCAL) or not em_is_session(now.date()):
+        return None
+    day = str(now.date())
+    if _em_done_day == day or _em_sent_day() == day or time.time() - _em_last_try < EM_RETRY_MIN * 60:
+        return None
+    _em_last_try = time.time()
+    _em_running.set()
+
+    def run():
+        try:
+            em_daily_job(now)
+        except Exception as e:
+            log(f"نطاق سباكس: خطأ - {e}")
+        finally:
+            _em_running.clear()
+
+    th = threading.Thread(target=run, daemon=True, name="em_daily")
+    th.start()
+    return th
+
+
+def em_self_test():
+    """python gap_scanner.py --emtest — يجرب الحساب والعطل والرسالة بدون نت."""
+    d = lambda x: pd.Timestamp(x).date()
+    assert abs(em_sigma(6000, 16) - 60.474) < 0.01
+    assert not em_is_session(d("2026-12-25")) and not em_is_session(d("2027-01-01"))
+    assert not em_is_session(d("2027-03-26")) and em_is_session(d("2026-12-28"))
+    assert em_is_session(d("2027-12-31"))       # 1 يناير 2028 سبت: ما يتعوّض
+    assert em_prev_session(d("2026-12-28")) == d("2026-12-24")
+    print(em_message(d("2026-12-28"), d("2026-12-24"), {"^GSPC": 7430.93, "^VIX": 14.82}))
+    print("EM TEST OK")
+
+
 def gex_self_test():
     """python short_bot.py --gextest — يجرب الحساب والرسالة على سلسلة وهمية بدون نت."""
     exp = (pd.Timestamp.now(tz=NY) + pd.Timedelta(days=7)).date()
@@ -7058,6 +7205,22 @@ def main():
                 print(dswp_message(t, s, r) + "\n")
             print(f"{day}: {len(hits)} سحب من {ready} سهم")
         return
+    if "--emtest" in sys.argv:
+        em_self_test()
+        return
+    if "--emnow" in sys.argv:     # تجربة حقيقية: python gap_scanner.py --emnow [--send]
+        _load_chats()
+        day = pd.Timestamp.now(tz=NY).date()
+        while not em_is_session(day):
+            day += timedelta(days=1)
+        prev, px = em_fetch(day)
+        if "^GSPC" not in px or "^VIX" not in px:
+            print(f"بيانات {prev} ناقصة: {px}")
+        elif "--send" in sys.argv:
+            send_telegram("🧪 تجربة\n" + em_message(day, prev, px), kind="em")
+        else:
+            print(em_message(day, prev, px))
+        return
     if "--gextest" in sys.argv:
         gex_self_test()
         return
@@ -7137,6 +7300,7 @@ def main():
                           (ENABLE_RSPLIT_SHORT, "التجزئة العكسية")) if on)
                       + (f" + تقرير القاما اليومي ({len(GEX_SYMBOLS or WATCH_SYMBOLS)} رمز، "
                          f"{GEX_DAILY_AT_LOCAL[0]}:{GEX_DAILY_AT_LOCAL[1]:02d} الرياض)" if ENABLE_GEX_DAILY else "")
+                      + (f" + نطاق سباكس اليومي ({EM_AT_LOCAL[0]}:{EM_AT_LOCAL[1]:02d} الرياض)" if ENABLE_EM_DAILY else "")
                       + f"{pw4h_txt}\n"
                       f"الوقت: {pd.Timestamp.now(tz=LOCAL_TZ):%Y-%m-%d %H:%M} (توقيتك)")
     if not once:
@@ -7212,6 +7376,7 @@ def main():
         # (15) تقرير القاما اليومي - قبل الافتتاح، مرة باليوم (بخيط لحاله)
         if not once:
             gex_daily_maybe_start()
+            em_daily_maybe_start()     # (25) نطاق سباكس بالانحراف المعياري - قبل الافتتاح
             # (1ي-2) قائمة سحب قمة/قاع أمس - أول ما يشتغل + كل يوم بعد الإغلاق (بخيط لحاله)
             pd1d_maybe_start(list(WATCH_SYMBOLS))
 
