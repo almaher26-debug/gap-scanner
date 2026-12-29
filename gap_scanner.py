@@ -324,6 +324,7 @@ MONTUE_EVERY_MIN = 5               # كل كم دقيقة يفحص (الشمعة
 # ---- (24) سحب سيولة اليوم السابق (ساعة) + كسر هيكل + اختبار الأوردر بلوك - منقول من بوت الشورت القسم (21) ----
 #   نفس شروط القسم (21) في بوت الشورت بالضبط (21 ديسمبر 2026):
 #   1) السحب: شمعة ساعة ذيلها طلع فوق قمة اليوم السابق (مقاومة) أو نزل تحت قاعه (دعم) وقفلت داخله
+#      القمة والقاع من الشمعة اليومية (SWOB_LEVELS_DAILY) (29 ديسمبر 2026)
 #   2) كسر الهيكل (CISD): إغلاق شمعة ساعة ورا افتتاح أول شمعة بالسلسلة المتراصة اللي سحبت
 #      (حمراء نزلت للدعم → كول | خضراء صعدت للمقاومة → بوت) + فير فاليو قاب 15 دقيقة باتجاه الكسر
 #      أي إغلاق ساعة برا المستوى قبل الكسر = يلغي
@@ -337,6 +338,7 @@ MONTUE_EVERY_MIN = 5               # كل كم دقيقة يفحص (الشمعة
 ENABLE_SWOB = True               # True = شغال | False = مطفي
 SWOB_SYMBOLS = ([s.strip().upper() for s in os.environ.get("SWOB_SYMBOLS", "").split(",") if s.strip()]
                 or list(MONTUE_SYMBOLS))   # 59 سهم
+SWOB_LEVELS_DAILY = True         # True = قمة/قاع اليوم السابق والأهداف اليومية من الشمعة اليومية (الجلسة الرسمية 9:30-4) | False = 4 الفجر - 8 بالليل
 SWOB_EVERY_MIN = 5               # كل كم دقيقة يفحص
 SWOB_SWEEP_MIN = 60              # فريم شمعة السحب (60 = ساعة)
 SWOB_BREAK_MIN = 15              # فريم منطقة الدخول والاختبار (15 دقيقة)
@@ -6397,13 +6399,35 @@ def cisd_self_test():
 
 
 # ================== (24) سحب سيولة اليوم السابق (ساعة) + كسر هيكل + اختبار الأوردر بلوك (منقول من بوت الشورت القسم 21) ==================
+def _early_close(day):
+    """يوم إغلاق مبكر 1 الظهر نيويورك؟ (الجمعة بعد عيد الشكر، 24 ديسمبر، 3 يوليو)."""
+    if not em_is_session(day):
+        return False
+    return ((day.month, day.day) in ((12, 24), (7, 3))
+            or (day.month == 11 and day.weekday() == 4 and 23 <= day.day <= 29))
+
+
+def swob_level_bars(df):
+    """الشموع اللي تنحسب منها القمة والقاع: الجلسة الرسمية (نفس الشمعة اليومية بتريدنج فيو) لو
+    SWOB_LEVELS_DAILY، وإلا بري + ماركت + أفتر. الليلي ما يدخل بالحالتين."""
+    if df.empty:
+        return df
+    if not SWOB_LEVELS_DAILY:
+        return df.between_time("04:00", "19:59")
+    df = df.between_time("09:30", "15:59")
+    early = {d for d in set(df.index.date) if _early_close(d)}
+    if early:                                            # بعد 1 الظهر = أفتر، ما يدخل بالشمعة اليومية
+        df = df[[not (ts.date() in early and ts.hour >= 13) for ts in df.index]]
+    return df
+
+
 def swob_prev_day_levels(df, day_start):
-    """قاع وقمة آخر يوم تداول قبل day_start (بري + ماركت + أفتر، بدون الليلي).
+    """قاع وقمة آخر يوم تداول قبل day_start (من swob_level_bars).
     يرجع {"low": (القاع، اليوم), "high": (القمة، اليوم)} أو None."""
     pw = df[df.index < day_start]
     if pw.empty:
         return None
-    pw = pw.between_time("04:00", "19:59")
+    pw = swob_level_bars(pw)
     if pw.empty:
         return None
     last_day = pw.index[-1].normalize()
@@ -6574,8 +6598,7 @@ def sweep_entry(c, r, side, label, t):
 
 def swob_targets(df, side, entry, before, pw_lv):
     """3 أهداف: قيعان (للهبوط) أو قمم (للصعود) أيام سابقة ما انكسرت بعدها، كل وحدة أبعد من 12$ عن الدخول."""
-    d = df[df.index < before]
-    d = d.between_time("04:00", "19:59") if not d.empty else d
+    d = swob_level_bars(df[df.index < before])
     if d.empty:
         return []
     days = d.groupby(d.index.normalize()).agg(High=("High", "max"), Low=("Low", "min"))
@@ -6855,10 +6878,10 @@ def swob_message(t, side, lvl, lvl_day, r, targets, opt, setup_day, next_day, we
     zfr = r.get("zone_fr", fr)                           # فريم منطقة الدخول والاختبار
     tz = lambda x: pd.Timestamp(x).tz_convert(LOCAL_TZ)
     cisd_src = r.get("cisd_src") or f"افتتاح شموع الساعة {'الخضراء اللي صعدت' if put else 'الحمراء اللي نزلت'}"
-    per = "الأسبوع السابق" if weekly else "اليوم السابق"
+    per = "الأسبوع السابق" if weekly else "اليوم السابق" + (" - يومي" if SWOB_LEVELS_DAILY else "")
     lvl_txt = (f"{'المقاومة (قمة' if put else 'الدعم (قاع'} {per}): {lvl:.2f}  (يوم {lvl_day})" if weekly else
                f"{'المقاومة (قمة' if put else 'الدعم (قاع'} {per}): {lvl:.2f}  (يوم {lvl_day:%m-%d})")
-    L = [f"{'🔴' if put else '🟢'} سحب سيولة {'مقاومة' if put else 'دعم'} {per} + كسر هيكل {fr} + اختبار الأوردر بلوك — {kind}",
+    L = [f"{'🔴' if put else '🟢'} سحب سيولة {'مقاومة' if put else 'دعم'} {per.replace(' - يومي', '')} + كسر هيكل {fr} + اختبار الأوردر بلوك — {kind}",
          f"السهم: ${t}",
          f"🧭 التحيز: {'هابط 📉' if put else 'صاعد 📈'} — إعداد يوم {_swob_day(setup_day):%m-%d}"
          + (" (الاختبار باليوم التالي)" if next_day else ""),
@@ -6938,9 +6961,40 @@ def swob_check(t, df, now, sent):
     return hits
 
 
+def swob_levels_self_test():
+    """القمة والقاع من الشمعة اليومية: بدون البري والأفتر والليلي، والإغلاق المبكر."""
+    global SWOB_LEVELS_DAILY
+    saved, ny = SWOB_LEVELS_DAILY, ZoneInfo(NY)
+    T = lambda x: pd.Timestamp(x, tz=ny)
+    idx = pd.date_range("2026-12-24 04:00", "2026-12-24 16:45", freq="15min", tz=ny).append(
+        pd.date_range("2026-12-27 20:00", "2026-12-28 19:45", freq="15min", tz=ny))
+    df = pd.DataFrame({"Open": 300.0, "High": 300.5, "Low": 299.5, "Close": 300.0}, index=idx)
+    for ts, col, px in (("2026-12-24 10:00", "High", 302.48), ("2026-12-24 12:45", "Low", 295.0),
+                        ("2026-12-24 08:00", "High", 310.0), ("2026-12-24 13:15", "High", 309.0),
+                        ("2026-12-24 13:30", "Low", 280.0), ("2026-12-27 22:00", "Low", 288.0),
+                        ("2026-12-28 05:00", "Low", 289.20), ("2026-12-28 09:30", "Low", 293.92),
+                        ("2026-12-28 15:45", "High", 306.30), ("2026-12-28 16:00", "High", 308.0)):
+        df.loc[T(ts), col] = px
+    try:
+        SWOB_LEVELS_DAILY = True
+        a = swob_prev_day_levels(df, T("2026-12-27 20:00"))
+        assert (a["high"][0], a["low"][0]) == (302.48, 295.0), a
+        b = swob_prev_day_levels(df, T("2026-12-28 20:00"))
+        assert (b["high"][0], b["low"][0]) == (306.30, 293.92), b
+        tg = [p for _, p in swob_targets(df, "high", 310.0, T("2026-12-28 20:00"), None)]
+        assert tg == [293.92], tg
+        SWOB_LEVELS_DAILY = False
+        c = swob_prev_day_levels(df, T("2026-12-28 20:00"))
+        assert (c["high"][0], c["low"][0]) == (308.0, 289.20), c
+        print("✅ القمة والقاع والأهداف من الشمعة اليومية (بدون بري/أفتر/ليلي، والإغلاق المبكر 1 الظهر)")
+    finally:
+        SWOB_LEVELS_DAILY = saved
+
+
 def swob_self_test():
     """python gap_scanner.py --swobtest — يجرب (21) بدون نت."""
     global swob_with_gamma, send_telegram, swob_pick_option, SWOB_BREAK_1H
+    swob_levels_self_test()
     b1h_saved, SWOB_BREAK_1H = SWOB_BREAK_1H, False      # هالاختبارات للكسر على 15 دقيقة
     try:
         _swob_self_test_15m()
