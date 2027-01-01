@@ -524,7 +524,7 @@ GEX_SYMBOLS = [s.strip().upper() for s in os.environ.get("GEX_SYMBOLS", "").spli
 GEX_DAILY_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gex_daily.txt")
 
 # ---- (25) نطاق سباكس اليومي بالانحراف المعياري (بعد كل إغلاق، نفس موعد RNG_AFTER_NY) ----
-ENABLE_EM_DAILY = True           # True = يرسل نطاق اليوم | False = يطفيه
+ENABLE_EM_DAILY = False          # مطفي (1 يناير 2027) - شغال في short_bot (25) | True = يرجع
 EM_GIVEUP_NY = (8, 0)            # لو البيانات ناقصة يعيد المحاولة لين هالوقت من يوم الجلسة، وبعده يرسل إنها ما توفرت
 EM_RETRY_MIN = 10                # كم دقيقة بين المحاولات
 EM_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "em_daily.txt")
@@ -8244,6 +8244,8 @@ RNG_MIN_OI = 1000                # العقود المفتوحة فوق
 RNG_RETRY_MIN = 10               # كم دقيقة بين المحاولات لو البيانات ناقصة
 RNG_TRIES = 3                    # بعد كذا محاولة يرسل الموجود
 RNG_FEED = "opra"
+RNG_HIST_DAY = "2026-12-31"      # نطاق جلسة سابقة يرسل مرة وحدة أول ما يشتغل البوت (من إغلاق اليوم اللي قبلها) | "" = بدون
+RNG_HIST_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_hist.txt")
 RNG_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_daily.txt")
 _RNG_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 _rng_running = threading.Event()
@@ -8450,6 +8452,7 @@ def rng_collect(day, symbols):
             if iv:
                 s1 = em_sigma(c, iv * 100)
                 rows = rng_rows(t, c - s1, c + s1, day, prev)
+                rng_why(t, rows, c, c - s1, c + s1)
                 out[t] = rng_block(t, c, c - s1, c + s1, rng_pick(rows, True, c, c - s1, c + s1),
                                    rng_pick(rows, False, c, c - s1, c + s1))
         except Exception as e:
@@ -8523,6 +8526,141 @@ def rng_maybe_start(now=None):
     th = threading.Thread(target=run, daemon=True, name="rng")
     th.start()
     return th
+
+
+def rng_hist_iv(t, spot, prev):
+    """IV السهم على إغلاق يوم سابق (prev): من سعر إغلاق عقود أقرب انتهاء لـ 30 يوم وقتها، أو None."""
+    d1, d2 = prev + timedelta(days=RNG_IV_DAYS - 14), prev + timedelta(days=RNG_IV_DAYS + 21)
+    by = {}
+    for c in rng_snapshots(t, d1, d2, spot * 0.95, spot * 1.05):
+        m = _flow_parse(c)
+        if m:
+            by.setdefault(m[1], {}).setdefault(float(m[3]), {})[bool(m[2])] = c
+    by = {e: {k: v for k, v in ks.items() if len(v) == 2} for e, ks in by.items()}
+    by = {e: ks for e, ks in by.items() if ks}
+    if not by:
+        return None
+    exp = min(by, key=lambda e: abs((e - prev).days - RNG_IV_DAYS))
+    ks = sorted(by[exp], key=lambda k: abs(k - spot))[:5]
+    _alpaca_wait()
+    js = _alpaca_data_get("/v1beta1/options/bars",
+                          {"symbols": ",".join(c for k in ks for c in by[exp][k].values()), "timeframe": "1Day",
+                           "start": prev.isoformat(), "end": (prev + timedelta(days=1)).isoformat(), "limit": 1000})
+    px = {c: float(b["c"]) for c, bars in (js.get("bars") or {}).items() for b in bars if str(b.get("t"))[:10] == str(prev)}
+    at = lambda d: pd.Timestamp(d).tz_localize(NY) + pd.Timedelta(hours=16)
+    years, ivs = (at(exp) - at(prev)).total_seconds() / (365 * 24 * 3600), []
+    for k in ks:                                         # متوسط الكول والبوت لكل سترايك، ثم وسيط أقرب 3
+        pair = [_rng_iv_price(px.get(by[exp][k][call]), spot, k, years, not call) for call in (True, False)]
+        if all(0.03 < v < 5 for v in pair):
+            ivs.append(sum(pair) / 2)
+    ivs = ivs[:3]
+    return sorted(ivs)[len(ivs) // 2] if ivs else None
+
+
+def rng_hist_message(day, symbols):
+    """نطاق جلسة سابقة من إغلاق اليوم اللي قبلها، ووين قفل السهم فعلاً. "" لو ما جات بيانات."""
+    prev, data, blocks, miss, inside = em_prev_session(day), {}, [], [], 0
+    for t, df in download_batches(list(symbols), len(symbols), period="1mo", interval="1d", prepost=False):
+        data[t] = {d.date(): r for d, r in zip(df.index, df.to_dict("records"))}
+    for t in symbols:
+        try:
+            a, b = data.get(t, {}).get(prev), data.get(t, {}).get(day)
+            iv = rng_hist_iv(t, float(a["Close"]), prev) if a and b else None
+            if iv:
+                c, (h, l, cl) = float(a["Close"]), (float(b[x]) for x in ("High", "Low", "Close"))
+                s1 = em_sigma(c, iv * 100)
+                lo, hi = c - s1, c + s1
+                ok = lo <= cl <= hi
+                inside += ok
+                res = "✅ داخل النطاق" if ok else ("⬆️ فوق النطاق" if cl > hi else "⬇️ تحت النطاق")
+                blocks.append(f"${t} — إغلاق {prev:%m-%d}: {c:,.2f}\n📐 النطاق: 🟢 {lo:,.2f} ← 🔴 {hi:,.2f}\n"
+                              f"النتيجة: قفل {cl:,.2f} {res} (أدنى {l:,.2f} | أعلى {h:,.2f})")
+                continue
+        except Exception as e:
+            log(f"نطاق جلسة سابقة: {t}: {type(e).__name__}: {e}")
+        miss.append(t)
+    if not blocks:
+        return ""
+    L = [f"📐 نطاق الأسهم لجلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d} (بعد إغلاق {_RNG_DAYS[prev.weekday()]})",
+         *blocks, f"📊 {inside} من {len(blocks)} قفلوا داخل النطاق"
+         + ("\nما جات بيانات: " + "، ".join(miss) if miss else "")]
+    return "\n\n".join(L)
+
+
+_rng_hist_tried = False
+
+
+def rng_hist_maybe_start():
+    """نطاق RNG_HIST_DAY مرة وحدة بعد الرفع - بخيط لحاله."""
+    global _rng_hist_tried
+    if _rng_hist_tried or not (RNG_HIST_DAY and ALPACA_KEY and ALPACA_SECRET):
+        return None
+    _rng_hist_tried = True
+    try:
+        with open(RNG_HIST_STATE, encoding="utf-8") as f:
+            if f.read().strip() == RNG_HIST_DAY:
+                return None
+    except FileNotFoundError:
+        pass
+
+    def run():
+        try:
+            txt = rng_hist_message(pd.Timestamp(RNG_HIST_DAY).date(), RNG_SYMBOLS)
+            if not txt:
+                log("نطاق جلسة سابقة: ما جات بيانات، يعيد المحاولة مع التشغيل الجاي")
+                return
+            with open(RNG_HIST_STATE, "w", encoding="utf-8") as f:
+                f.write(RNG_HIST_DAY)
+            send_telegram(txt, kind="rng")
+        except Exception as e:
+            log(f"نطاق جلسة سابقة: خطأ - {e}")
+
+    th = threading.Thread(target=run, daemon=True, name="rng_hist")
+    th.start()
+    return th
+
+
+def rng_why(t, rows, spot, lo, hi):
+    """سطر بالسجل: كم عقد سقط من كل شرط (عشان نعرف ليش ما طلع عقد)."""
+    for call, name in ((True, "كول"), (False, "بوت")):
+        c = [r for r in rows if r["call"] == call and ((spot < r["k"] <= hi) if call else (lo <= r["k"] < spot))]
+        if c and not rng_pick(rows, call, spot, lo, hi):
+            log(f"نطاق الأسهم: {t} {name}: {len(c)} عقد بالنطاق | تسعيرة ناقصة {sum(not 0 < r['bid'] <= r['ask'] for r in c)}"
+                f" | غالي {sum(r['ask'] * 100 > RNG_MAX_COST for r in c)}"
+                f" | فرق واسع {sum((r['ask'] - r['bid']) * 100 >= RNG_MAX_SPREAD_USD for r in c)}"
+                f" | حجم قليل {sum(r['vol'] <= RNG_MIN_VOLUME for r in c)} | مفتوحة قليلة {sum(r['oi'] <= RNG_MIN_OI for r in c)}")
+
+
+def rng_hist_self_test():
+    """python gap_scanner.py --rnghisttest — يجرب نطاق جلسة سابقة بدون نت."""
+    global rng_snapshots, _alpaca_data_get, _alpaca_wait, download_batches
+    saved, prev, day = (rng_snapshots, _alpaca_data_get, _alpaca_wait, download_batches), pd.Timestamp("2026-12-30").date(), pd.Timestamp("2026-12-31").date()
+    d, T = lambda x: pd.Timestamp(x).date(), lambda x: pd.Timestamp(x, tz=NY)
+    try:
+        cs = [f"MU{e}{c}{k * 1000:08d}" for e in ("270115", "270129", "270219") for c in "CP" for k in range(670, 731, 10)]
+        rng_snapshots = lambda t, *a: {c: {} for c in cs} if t == "MU" else {}
+        _alpaca_wait = lambda: None
+
+        def _alpaca_data_get(path, p):
+            out = {}
+            for c in p["symbols"].split(","):
+                _, e, call, k = _flow_parse(c)
+                assert e == d("2027-01-29")
+                out[c] = [{"t": "2026-12-30T05:00:00Z", "c": _bs_price(698.22, k, 30 / 365, 0.5837, not call)},
+                          {"t": "2026-12-31T05:00:00Z", "c": 1.0}]
+            return {"bars": out}
+
+        def download_batches(ts, n, **k):
+            for t in ts:
+                yield t, pd.DataFrame({"High": [1, 698.0], "Low": [1, 674.7], "Close": [698.22, 680.03]},
+                                      index=[T("2026-12-30"), T("2026-12-31")])
+        assert abs(rng_hist_iv("MU", 698.22, prev) - 0.5837) < 1e-4
+        m = rng_hist_message(day, ["MU", "ANT"])
+        print(m)
+        assert "672.55 ← 🔴 723.89" in m and "680.03 ✅" in m and "1 من 1" in m and "ما جات بيانات: ANT" in m
+        print("RANGE HIST TEST OK")
+    finally:
+        rng_snapshots, _alpaca_data_get, _alpaca_wait, download_batches = saved
 
 
 def rng_self_test():
@@ -8694,6 +8832,9 @@ def main():
             for t, s, r, _ in sorted(hits, key=_dswp_rank):
                 print(dswp_message(t, s, r) + "\n")
             print(f"{day}: {len(hits)} سحب من {ready} سهم")
+        return
+    if "--rnghisttest" in sys.argv:
+        rng_hist_self_test()
         return
     if "--rngtest" in sys.argv:
         rng_self_test()
@@ -8899,6 +9040,7 @@ def main():
         # (15) تقرير القاما اليومي - قبل الافتتاح، مرة باليوم (بخيط لحاله)
         if not once:
             gex_daily_maybe_start()
+            rng_hist_maybe_start()     # (28) نطاق جلسة سابقة (RNG_HIST_DAY) مرة وحدة
             rng_maybe_start()          # (28) نطاق الأسهم + أفضل العقود - بعد كل إغلاق
             em_daily_maybe_start()     # (25) نطاق سباكس بالانحراف المعياري - بعد كل إغلاق
             # (1ي-2) قائمة سحب قمة/قاع أمس - أول ما يشتغل + كل يوم بعد الإغلاق (بخيط لحاله)
