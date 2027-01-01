@@ -119,7 +119,14 @@
     - بعد كل إغلاق (RNG_AFTER_NY)، أو أول ما يشتغل البوت لو نطاق الجلسة الجاية ما انرسل
     - لكل سهم: النطاق المتوقع للجلسة الجاية + أفضل كول وأفضل بوت سترايكهم داخل النطاق
     - العقد: 400$ وأقل، الفرق أقل من 20$، حجم فوق 500، مفتوحة فوق 1000 | الجمعة أول، ثم أقرب يوم
+    - RNG_CONTRACTS = False (الحين): النطاق بس بدون عقود | True = يرجع أفضل كول وبوت
     - ENABLE_RNG = False يطفيه | --rngtest بدون نت | --rngnow [--send] [NVDA ...] على بيانات حقيقية
+
+(29) نطاق الأسهم الأسبوعي - نفس أسهم وحسبة (28)، بدون عقود
+    - بعد إغلاق آخر جلسة بالأسبوع (RNG_AFTER_NY)، أو أول ما يشتغل البوت قبل افتتاح الأسبوع لو ما انرسل
+    - الانحراف الأسبوعي = الإغلاق × IV × جذر (جلسات الأسبوع ÷ 252) | العطل الرسمية محسوبة
+    - أول ما يشتغل البوت بعد كل رفع يرسل القائمة كاملة (أسبوعي + يومي) | RNG_ON_START = False يطفيها
+    - ENABLE_RNGW = False يطفيه | --rngwtest بدون نت | --rngwnow [--send] [NVDA ...] على بيانات حقيقية
 
 (25) نطاق سباكس اليومي بالانحراف المعياري - من آخر إغلاق لـ S&P 500 وإغلاق VIX
     - بعد كل إغلاق (12:30 بالليل الرياض، بالصيف 11:30)، نطاق الجلسة الجاية، رسالة وحدة
@@ -8234,6 +8241,11 @@ def scan_swob(symbols, sent):
 ENABLE_RNG = True                # True = شغال | False = مطفي
 RNG_SYMBOLS = ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "MU", "AVGO", "LLY", "CRM", "CRWD",
                "ANT", "QQQ", "SPY"]
+RNG_CONTRACTS = False            # False = النطاق بس بدون عقود | True = مع أفضل كول وبوت داخل النطاق
+RNG_SPLIT = True                 # بدون عقود: True = كل سهم برسالة لحاله | False = مجمعة
+RNG_ON_START = True              # أول ما يشتغل البوت بعد كل رفع: قائمة الأسبوعي + اليومي لكل الأسهم | False = مطفي
+RNG_START_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_start.txt")
+RNG_SEND_PAUSE = 3.5             # ثواني بين الرسايل (حد تيليجرام 20 رسالة بالدقيقة للقروب)
 RNG_AFTER_NY = (16, 30)          # وقت الإرسال بعد الإغلاق (12:30 بالليل الرياض، بالصيف 11:30)
 RNG_IV_DAYS = 30
 RNG_MAX_DAYS = 10                # أبعد انتهاء للعقود المقترحة (يوم بعد الجلسة الجاية)
@@ -8438,6 +8450,27 @@ def rng_block(t, close, lo, hi, call, put):
     return "\n".join(L)
 
 
+def rng_range_block(t, close, iv, n=1):
+    """نص السهم بدون عقود: النطاق + كم نقطة + الحسبة. n = عدد الجلسات (1 = يومي)."""
+    s1 = em_sigma(close, iv * 100) * math.sqrt(n)
+    return (f"${t} — إغلاق {close:,.2f}\n"
+            f"🔴 أعلى: {close + s1:,.2f}\n"
+            f"🟢 أدنى: {close - s1:,.2f}\n"
+            f"📏 الانحراف: ±{s1:,.2f} نقطة ({s1 / close * 100:.1f}%) | عرض النطاق {2 * s1:,.2f} نقطة\n"
+            f"🧮 الحسبة: {close:,.2f} × {iv * 100:.1f}% (IV) × جذر ({n} ÷ 252) = {s1:,.2f}")
+
+
+_rng_send_lock = threading.Lock()
+
+
+def rng_send(msgs):
+    """يرسل رسايل النطاق بالترتيب (اليومي والأسبوعي ما يتداخلون)."""
+    with _rng_send_lock:
+        for m in msgs:
+            send_telegram(m, kind="rng")
+            time.sleep(RNG_SEND_PAUSE)
+
+
 def rng_collect(day, symbols):
     """(الجلسة السابقة، {الرمز: نص السهم}، [اللي ناقصة بياناتهم])."""
     prev, out, closes = em_prev_session(day), {}, {}
@@ -8451,6 +8484,9 @@ def rng_collect(day, symbols):
             iv = rng_iv(t, c, pd.Timestamp.now(tz=NY).date()) if c else None
             if iv:
                 s1 = em_sigma(c, iv * 100)
+                if not RNG_CONTRACTS:
+                    out[t] = rng_range_block(t, c, iv)
+                    continue
                 rows = rng_rows(t, c - s1, c + s1, day, prev)
                 rng_why(t, rows, c, c - s1, c + s1)
                 out[t] = rng_block(t, c, c - s1, c + s1, rng_pick(rows, True, c, c - s1, c + s1),
@@ -8460,8 +8496,12 @@ def rng_collect(day, symbols):
     return prev, out, [t for t in symbols if t not in out]
 
 
-def rng_messages(day, prev, blocks, miss):
+def rng_messages(day, prev, blocks, miss, title=None, split=None):
     """يقسم التقرير على رسايل (حد تيليجرام 4096 حرف)."""
+    if (RNG_SPLIT if split is None else split) and (title or not RNG_CONTRACTS):       # كل سهم لحاله
+        head = title or f"📐 النطاق اليومي — جلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d}"
+        out = [f"{head}\n\n{b}\n\nاحتمال نظري 68% يقفل داخله. يقيس حجم الحركة، مو اتجاهها." for b in blocks.values()]
+        return out + ([f"{head}\nما جات بيانات: " + "، ".join(miss)] if miss else [])
     size = lambda x: len(x.encode("utf-16-le")) // 2
     parts, cur = [], []
     for b in blocks.values():
@@ -8472,14 +8512,16 @@ def rng_messages(day, prev, blocks, miss):
     parts.append(cur)
     out = []
     for i, part in enumerate(parts, 1):
-        head = (f"📐 نطاق الأسهم وأفضل العقود — جلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d}"
+        head = ((title or f"📐 نطاق الأسهم{' وأفضل العقود' if RNG_CONTRACTS else ' اليومي'} — "
+                          f"جلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d}")
                 + (f" ({i}/{len(parts)})" if len(parts) > 1 else ""))
         tail = []
         if i == len(parts):
             if miss:
                 tail.append("ما جات بيانات: " + "، ".join(miss))
-            tail += [f"أسعار العقود من إغلاق {prev:%m-%d} وبتتغير مع الافتتاح. ⭐ أفضل دخول في السوق الرسمي، واحذر من البري.",
-                     "النطاق يقيس حجم الحركة، مو اتجاهها (احتمال نظري 68% يقفل داخله)."]
+            if RNG_CONTRACTS and not title:
+                tail.append(f"أسعار العقود من إغلاق {prev:%m-%d} وبتتغير مع الافتتاح. ⭐ أفضل دخول في السوق الرسمي، واحذر من البري.")
+            tail += ["النطاق يقيس حجم الحركة، مو اتجاهها (احتمال نظري 68% يقفل داخله)."]
         out.append("\n\n".join([head] + part + (["\n".join(tail)] if tail else [])))
     return out
 
@@ -8514,9 +8556,7 @@ def rng_maybe_start(now=None):
                     f.write(str(day))
             except Exception as e:
                 log(f"نطاق الأسهم: ما قدرت أحفظ اليوم: {e}")
-            for m in rng_messages(day, prev, blocks, miss):
-                send_telegram(m, kind="rng")
-                time.sleep(1)
+            rng_send(rng_messages(day, prev, blocks, miss))
         except Exception as e:
             log(f"نطاق الأسهم: خطأ - {e}")
         finally:
@@ -8665,9 +8705,9 @@ def rng_hist_self_test():
 
 def rng_self_test():
     """python gap_scanner.py --rngtest — يجرب الاختيار والرسايل والموعد بدون نت."""
-    global rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET
+    global rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_CONTRACTS, RNG_SEND_PAUSE
     import tempfile
-    saved = (rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET)
+    saved = (rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_CONTRACTS, RNG_SEND_PAUSE)
     st, got, bad = dict(_rng), [], {"ANT"}
 
     def snap(e, c, k, ask, vol=900, spread=0.1, day="2026-12-31"):
@@ -8685,6 +8725,7 @@ def rng_self_test():
     with tempfile.TemporaryDirectory() as tmp:
         try:
             ALPACA_KEY = ALPACA_SECRET = "x"
+            RNG_CONTRACTS, RNG_SEND_PAUSE = True, 0
             RNG_STATE = os.path.join(tmp, "x")
             _rng.update(done=None, last=0.0, day=None, tries=0)
 
@@ -8720,10 +8761,279 @@ def rng_self_test():
             assert "كول 203 — ينتهي 2027-01-06" in b["$MU"] and "بوت: ما فيه عقد" in b["$MU"]
             print(got[0].split("\n\n")[0] + "\n\n" + b["$NVDA"] + "\n\n" + b["$MU"] + "\n\n" + got[1].split("\n\n")[-1])
             assert at("2026-12-31 20:00") == 0
+            RNG_CONTRACTS = False                        # بدون عقود: نفس النطاق
+            _rng.update(done=None, last=0.0, day=None, tries=RNG_TRIES)
+            _, bl, _ = rng_collect(d("2027-01-04"), ["NVDA"])
+            m = rng_messages(d("2027-01-04"), d("2026-12-31"), bl, [])[0]
+            assert "أعلى: 205.04" in m and "أدنى: 194.96" in m and "±5.04 نقطة" in m and "كول" not in m and "عقد" not in m and "العقود" not in m, m
+            print(m)
             print("RANGE TEST OK")
         finally:
-            rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET = saved
+            rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_CONTRACTS, RNG_SEND_PAUSE = saved
             _rng.update(st)
+
+
+# ================== (29) نطاق الأسهم الأسبوعي (نفس أسهم وحسبة (28)، بدون عقود) ==================
+#   النطاق = الإغلاق ± الإغلاق × IV × جذر (جلسات الأسبوع ÷ 252) = انحراف اليوم × جذر عدد الجلسات
+ENABLE_RNGW = True               # True = شغال | False = مطفي
+RNGW_SYMBOLS = RNG_SYMBOLS       # نفس قائمة اليومي، أو حط قائمة ثانية هنا
+RNGW_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_weekly.txt")
+_rngw_running = threading.Event()
+_rngw = {"done": None, "last": 0.0, "week": None, "tries": 0}
+
+
+def rngw_sessions(day):
+    """جلسات أسبوع هاليوم (بدون العطل الرسمية)."""
+    mon = day - timedelta(days=day.weekday())
+    return [d for d in (mon + timedelta(days=i) for i in range(5)) if em_is_session(d)]
+
+
+def rngw_target(now):
+    """جلسات الأسبوع الجاي لو هذا وقته (بعد إغلاق آخر جلسة بالأسبوع لين افتتاح أول جلسة)، أو None."""
+    day = rng_target(now)
+    week = rngw_sessions(day) if day else []
+    return week if week and week[0] == day else None
+
+
+def rngw_collect(week, symbols):
+    """(آخر جلسة قبل الأسبوع، {الرمز: نص السهم}، [اللي ناقصة بياناتهم])."""
+    prev, out, closes = em_prev_session(week[0]), {}, {}
+    for t, df in download_batches(list(symbols), len(symbols), period="15d", interval="1d", prepost=False):
+        rows = df[[d.date() == prev for d in df.index]]
+        if len(rows) and float(rows["Close"].iloc[-1]) > 0:
+            closes[t] = float(rows["Close"].iloc[-1])
+    for t in symbols:
+        try:
+            c = closes.get(t)
+            iv = rng_iv(t, c, pd.Timestamp.now(tz=NY).date()) if c else None
+            if iv:
+                out[t] = rng_range_block(t, c, iv, len(week))
+        except Exception as e:
+            log(f"النطاق الأسبوعي: {t}: {type(e).__name__}: {e}")
+    return prev, out, [t for t in symbols if t not in out]
+
+
+def rngw_messages(week, prev, blocks, miss, split=None):
+    n = len(week)
+    return rng_messages(week[0], prev, blocks, miss, split=split,
+                        title=f"📐 النطاق الأسبوعي — {week[0]:%Y-%m-%d} إلى {week[-1]:%Y-%m-%d}"
+                              + (f" ({n} جلسات)" if n < 5 else ""))
+
+
+def rngw_maybe_start(now=None):
+    """مرة وحدة لكل أسبوع، بعد إغلاق الأسبوع اللي قبله - بخيط لحاله."""
+    if not ENABLE_RNGW or _rngw_running.is_set() or not (ALPACA_KEY and ALPACA_SECRET):
+        return None
+    week = rngw_target(now or pd.Timestamp.now(tz=NY))
+    key = str(week[0]) if week else None
+    if not week or _rngw["done"] == key or time.time() - _rngw["last"] < RNG_RETRY_MIN * 60:
+        return None
+    try:
+        with open(RNGW_STATE, encoding="utf-8") as f:
+            if f.read().strip() == key:
+                return None
+    except FileNotFoundError:
+        pass
+    _rngw["tries"] = _rngw["tries"] + 1 if _rngw["week"] == key else 1
+    _rngw.update(last=time.time(), week=key)
+    _rngw_running.set()
+
+    def run():
+        try:
+            prev, blocks, miss = rngw_collect(week, RNGW_SYMBOLS)
+            if not blocks or (miss and _rngw["tries"] < RNG_TRIES):
+                log(f"النطاق الأسبوعي: ناقص {'، '.join(miss)}، أعيد بعد {RNG_RETRY_MIN} دقايق")
+                return
+            _rngw["done"] = key                          # يتسجل قبل الإرسال عشان ما يتكرر
+            try:
+                with open(RNGW_STATE, "w", encoding="utf-8") as f:
+                    f.write(key)
+            except Exception as e:
+                log(f"النطاق الأسبوعي: ما قدرت أحفظ الأسبوع: {e}")
+            rng_send(rngw_messages(week, prev, blocks, miss))
+        except Exception as e:
+            log(f"النطاق الأسبوعي: خطأ - {e}")
+        finally:
+            _rngw["last"] = time.time()
+            _rngw_running.clear()
+
+    th = threading.Thread(target=run, daemon=True, name="rngw")
+    th.start()
+    return th
+
+
+_rng_start = {"done": False, "last": 0.0}
+
+
+def rng_start_maybe(now=None):
+    """قائمة النطاق (أسبوعي + يومي) مرة وحدة بعد كل رفع - بخيط لحاله. إعادة التشغيل لنفس الرفع ما تكررها."""
+    if (not RNG_ON_START or not (ENABLE_RNG or ENABLE_RNGW) or _rng_start["done"] or _rng_running.is_set() or _rngw_running.is_set()
+            or not (ALPACA_KEY and ALPACA_SECRET) or time.time() - _rng_start["last"] < RNG_RETRY_MIN * 60):
+        return None
+    dep = os.environ.get("RAILWAY_DEPLOYMENT_ID", "")
+    try:
+        with open(RNG_START_STATE, encoding="utf-8") as f:
+            if dep and f.read().strip() == dep:
+                _rng_start["done"] = True
+                return None
+    except FileNotFoundError:
+        pass
+    now = now or pd.Timestamp.now(tz=NY)
+    nxt, nxw = rng_target(now), rngw_target(now)
+    day = nxt or now.date()                              # وقت السوق: نطاق اليوم / الأسبوع الحالي
+    week = nxw or rngw_sessions(day)
+    _rng_start["last"] = time.time()
+    _rng_running.set()                                   # يوقف الإرسال العادي لين تخلص القائمة
+    _rngw_running.set()
+
+    def save(path, v):
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(v)
+        except Exception as e:
+            log(f"قائمة النطاق: ما قدرت أحفظ {os.path.basename(path)}: {e}")
+
+    def run():
+        try:
+            ok = True
+            if ENABLE_RNGW:
+                prev, blocks, miss = rngw_collect(week, RNGW_SYMBOLS)
+                if blocks:
+                    if nxw:                              # انرسل بالقائمة، فما يتكرر سهم سهم
+                        _rngw["done"] = str(week[0])
+                        save(RNGW_STATE, str(week[0]))
+                    rng_send(rngw_messages(week, prev, blocks, miss, split=False))
+                ok = bool(blocks)
+            if ENABLE_RNG and ok:
+                prev, blocks, miss = rng_collect(day, RNG_SYMBOLS)
+                if blocks:
+                    if nxt:
+                        _rng["done"] = str(day)
+                        save(RNG_STATE, str(day))
+                    rng_send(rng_messages(day, prev, blocks, miss, split=False))
+                ok = bool(blocks)
+            if not ok:
+                log(f"قائمة النطاق: ما جات بيانات، أعيد بعد {RNG_RETRY_MIN} دقايق")
+                return
+            _rng_start["done"] = True
+            if dep:
+                save(RNG_START_STATE, dep)
+        except Exception as e:
+            log(f"قائمة النطاق: خطأ - {e}")
+        finally:
+            _rng_start["last"] = time.time()
+            _rng_running.clear()
+            _rngw_running.clear()
+
+    th = threading.Thread(target=run, daemon=True, name="rng_start")
+    th.start()
+    return th
+
+
+def rng_start_self_test():
+    """python gap_scanner.py --rngstarttest — يجرب قائمة أول التشغيل بدون نت."""
+    global rng_iv, download_batches, send_telegram, RNG_STATE, RNGW_STATE, RNG_START_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_SEND_PAUSE, RNG_CONTRACTS
+    import tempfile
+    saved = (rng_iv, download_batches, send_telegram, RNG_STATE, RNGW_STATE, RNG_START_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_SEND_PAUSE, RNG_CONTRACTS)
+    st, dep0, got = (dict(_rng), dict(_rngw), dict(_rng_start)), os.environ.get("RAILWAY_DEPLOYMENT_ID"), []
+    T, data = lambda x: pd.Timestamp(x, tz=NY), {"ok": False}
+
+    def fresh(dep):                                      # تشغيل جديد للبوت
+        os.environ["RAILWAY_DEPLOYMENT_ID"] = dep
+        _rng.update(done=None, last=0.0, day=None, tries=0)
+        _rngw.update(done=None, last=0.0, week=None, tries=0)
+        _rng_start.update(done=False, last=0.0)
+
+    def go(f, x):
+        got.clear()
+        th = f(T(x))
+        if th:
+            th.join()
+        return len(got)
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            ALPACA_KEY = ALPACA_SECRET = "x"
+            RNG_SEND_PAUSE, RNG_CONTRACTS = 0, False
+            RNG_STATE, RNGW_STATE, RNG_START_STATE = (os.path.join(tmp, n) for n in "dws")
+            rng_iv = lambda t, c, today: 0.58 if data["ok"] and t != "ANT" else None
+            send_telegram = lambda m, **k: got.append(m)
+
+            def download_batches(ts, n, **k):
+                for t in ts:
+                    yield t, pd.DataFrame({"Close": [680.03, 690.0]}, index=[T("2026-12-31"), T("2027-01-05")])
+            with open(RNG_STATE, "w") as f:
+                f.write("2027-01-04")                    # اليومي انرسل قبل الرفع: القائمة تجي برضه
+            fresh("A")
+            assert go(rng_start_maybe, "2027-01-01 01:00") == 0 and not _rng_start["done"]       # ما جات بيانات: يعيد
+            data["ok"], _rng_start["last"] = True, 0.0
+            n = go(rng_start_maybe, "2027-01-01 01:10")
+            m = "\n\n".join(got)
+            assert "الأسبوعي" in got[0] and "اليومي" in got[-1] and all(len(x.encode("utf-16-le")) // 2 < 3900 for x in got)
+            assert m.count("🧮") == len(RNGW_SYMBOLS) + len(RNG_SYMBOLS) - 2 and "ما جات بيانات: ANT" in m
+            assert go(rng_maybe_start, "2027-01-01 01:20") == go(rngw_maybe_start, "2027-01-01 01:20") == 0   # ما يتكرر
+            print(got and "", m.split("\n\n$META")[0], f"\n... ({n} رسايل)")
+            fresh("A")
+            assert go(rng_start_maybe, "2027-01-02 12:00") == 0                                  # إعادة تشغيل
+            fresh("B")
+            assert go(rng_start_maybe, "2027-01-06 11:00") == n and "2027-01-04 إلى 2027-01-08" in got[0]   # رفع وسط الأسبوع
+            _rng["last"] = 0.0
+            assert go(rng_maybe_start, "2027-01-06 11:30") == 0 and _rng["done"] is None         # ما يعطل إرسال الليلة
+            print("RANGE START TEST OK")
+        finally:
+            (rng_iv, download_batches, send_telegram, RNG_STATE, RNGW_STATE, RNG_START_STATE, ALPACA_KEY, ALPACA_SECRET,
+             RNG_SEND_PAUSE, RNG_CONTRACTS) = saved
+            for a, b in zip((_rng, _rngw, _rng_start), st):
+                a.update(b)
+            os.environ.pop("RAILWAY_DEPLOYMENT_ID", None)
+            if dep0:
+                os.environ["RAILWAY_DEPLOYMENT_ID"] = dep0
+
+
+def rngw_self_test():
+    """python gap_scanner.py --rngwtest — يجرب الحساب والموعد والعطل والرسالة بدون نت."""
+    global rng_iv, download_batches, send_telegram, RNGW_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_SEND_PAUSE
+    import tempfile
+    saved, st, got = (rng_iv, download_batches, send_telegram, RNGW_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_SEND_PAUSE), dict(_rngw), []
+    T = lambda x: pd.Timestamp(x, tz=NY)
+    first = lambda x: str((rngw_target(T(x)) or [None])[0])
+    assert first("2026-12-31 16:29") == "None" and first("2026-12-31 16:30") == "2027-01-04"   # الجمعة عطلة
+    assert first("2027-01-01 00:15") == first("2027-01-03 12:00") == first("2027-01-04 09:29") == "2027-01-04"
+    assert first("2027-01-04 09:30") == first("2027-01-04 17:00") == first("2027-01-07 17:00") == "None"   # وسط الأسبوع
+    assert first("2027-01-15 16:30") == first("2027-01-18 17:00") == "2027-01-19"              # الاثنين عطلة
+    assert len(rngw_target(T("2027-01-15 16:30"))) == 4 and len(rngw_target(T("2027-01-08 16:30"))) == 5
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            ALPACA_KEY = ALPACA_SECRET = "x"
+            RNGW_STATE, RNG_SEND_PAUSE = os.path.join(tmp, "w"), 0
+            _rngw.update(done=None, last=0.0, week=None, tries=0)
+            rng_iv = lambda t, c, today: None if t == "ANT" else 0.58
+            send_telegram = lambda m, **k: got.append(m)
+
+            def download_batches(ts, n, **k):
+                for t in ts:
+                    yield t, pd.DataFrame({"Close": [698.22, 680.03]}, index=[T("2026-12-30"), T("2026-12-31")])
+
+            def at(x):
+                got.clear()
+                _rngw["last"] = 0.0
+                th = rngw_maybe_start(T(x))
+                if th:
+                    th.join()
+                return len(got)
+            assert at("2026-12-31 16:31") == 0 and at("2026-12-31 16:41") == 0                 # ANT ناقص: يعيد
+            assert at("2026-12-31 16:51") >= 1
+            m = "\n\n".join(got)
+            s = 680.03 * 0.58 * math.sqrt(5 / 252)
+            assert f"أعلى: {680.03 + s:,.2f}" in m and f"أدنى: {680.03 - s:,.2f}" in m and "ما جات بيانات: ANT" in m, m
+            assert len(got) == len(RNGW_SYMBOLS) and m.count("🧮") == len(RNGW_SYMBOLS) - 1 and "عقد" not in m and "العقود" not in m
+            assert all(len(x.encode("utf-16-le")) // 2 < 3900 for x in got)
+            print(got[0] + "\n\n" + got[-1])
+            _rngw["done"] = None                         # إعادة تشغيل: الملف يمنع التكرار
+            assert at("2027-01-02 12:00") == 0
+            print("WEEKLY RANGE TEST OK")
+        finally:
+            rng_iv, download_batches, send_telegram, RNGW_STATE, ALPACA_KEY, ALPACA_SECRET, RNG_SEND_PAUSE = saved
+            _rngw.update(st)
 
 
 def main():
@@ -8838,6 +9148,28 @@ def main():
         return
     if "--rngtest" in sys.argv:
         rng_self_test()
+        return
+    if "--rngstarttest" in sys.argv:
+        rng_start_self_test()
+        return
+    if "--rngwtest" in sys.argv:
+        rngw_self_test()
+        return
+    if "--rngwnow" in sys.argv:   # على بيانات حقيقية: python gap_scanner.py --rngwnow [--send] [NVDA ...]
+        _load_chats()
+        now_ = pd.Timestamp.now(tz=NY)
+        week = rngw_target(now_)
+        if not week:                                     # وسط الأسبوع: نطاق الأسبوع الحالي من إغلاق اللي قبله
+            week = rngw_sessions(now_.date())
+            print("تنبيه: الأسبوع بدأ، فالإغلاق من الأسبوع اللي قبله والـ IV حالي")
+        prev, blocks, miss = rngw_collect(week, [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or RNGW_SYMBOLS)
+        for m in (rngw_messages(week, prev, blocks, miss) if blocks else []):
+            if "--send" in sys.argv:
+                send_telegram(m, kind="rng")
+            else:
+                print(m + "\n")
+        if not blocks:
+            print("ما جات بيانات: " + "، ".join(miss))
         return
     if "--rngnow" in sys.argv:    # على بيانات حقيقية: python gap_scanner.py --rngnow [--send] [NVDA ...]
         _load_chats()
@@ -8960,7 +9292,8 @@ def main():
                           (ENABLE_RSPLIT_SHORT, "التجزئة العكسية")) if on)
                       + (f" + تقرير القاما اليومي ({len(GEX_SYMBOLS or WATCH_SYMBOLS)} رمز، "
                          f"{GEX_DAILY_AT_LOCAL[0]}:{GEX_DAILY_AT_LOCAL[1]:02d} الرياض)" if ENABLE_GEX_DAILY else "")
-                      + (f" + نطاق الأسهم وأفضل العقود ({len(RNG_SYMBOLS)} رمز، بعد كل إغلاق)" if ENABLE_RNG else "")
+                      + (f" + نطاق الأسهم اليومي{' وأفضل العقود' if RNG_CONTRACTS else ''} ({len(RNG_SYMBOLS)} رمز، بعد كل إغلاق)" if ENABLE_RNG else "")
+                      + (f" + نطاق الأسهم الأسبوعي ({len(RNGW_SYMBOLS)} رمز، بعد إغلاق الأسبوع)" if ENABLE_RNGW else "")
                       + (f" + نطاق سباكس اليومي (بعد كل إغلاق)" if ENABLE_EM_DAILY else "")
                       + f"{pw4h_txt}\n"
                       f"الوقت: {pd.Timestamp.now(tz=LOCAL_TZ):%Y-%m-%d %H:%M} (توقيتك)")
@@ -9041,7 +9374,9 @@ def main():
         if not once:
             gex_daily_maybe_start()
             rng_hist_maybe_start()     # (28) نطاق جلسة سابقة (RNG_HIST_DAY) مرة وحدة
-            rng_maybe_start()          # (28) نطاق الأسهم + أفضل العقود - بعد كل إغلاق
+            rng_start_maybe()          # (28)+(29) قائمة النطاق كاملة أول ما يشتغل بعد كل رفع
+            rng_maybe_start()          # (28) نطاق الأسهم اليومي - بعد كل إغلاق
+            rngw_maybe_start()         # (29) نطاق الأسهم الأسبوعي - بعد إغلاق آخر جلسة بالأسبوع
             em_daily_maybe_start()     # (25) نطاق سباكس بالانحراف المعياري - بعد كل إغلاق
             # (1ي-2) قائمة سحب قمة/قاع أمس - أول ما يشتغل + كل يوم بعد الإغلاق (بخيط لحاله)
             pd1d_maybe_start(list(WATCH_SYMBOLS))
