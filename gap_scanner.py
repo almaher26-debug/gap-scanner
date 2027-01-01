@@ -128,6 +128,12 @@
     - أول ما يشتغل البوت بعد كل رفع يرسل القائمة كاملة (أسبوعي + يومي) | RNG_ON_START = False يطفيها
     - ENABLE_RNGW = False يطفيه | --rngwtest بدون نت | --rngwnow [--send] [NVDA ...] على بيانات حقيقية
 
+(30) النقطة المرجعية لسباكس - كول فوقها وبوت تحتها بإغلاق ساعة
+    - النقطة = الحد الأعلى - الانحراف (يعني إغلاق الجلسة السابقة) | الانحراف من VIX مثل (25)
+    - بعد كل إغلاق: مستويات الجلسة الجاية | وقت السوق: تنبيه مع إغلاق شمعة الساعة (10:30، 11:30 ... 15:30 نيويورك)
+    - إغلاق فوق النقطة بـ SPXP_FILTER = كول، تحتها بنفس المسافة = بوت | تنبيه أول مرة وكل ما انقلب الاتجاه
+    - ENABLE_SPXP = False يطفيه | --spxptest بدون نت | --spxpnow [--send] [2026-12-30] على بيانات حقيقية
+
 (25) نطاق سباكس اليومي بالانحراف المعياري - من آخر إغلاق لـ S&P 500 وإغلاق VIX
     - بعد كل إغلاق (12:30 بالليل الرياض، بالصيف 11:30)، نطاق الجلسة الجاية، رسالة وحدة
     - الانحراف = الإغلاق × (VIX ÷ 100) ÷ جذر 252 | ويكتب نطاق VIX1D معه لو بياناته موجودة
@@ -9036,6 +9042,208 @@ def rngw_self_test():
             _rngw.update(st)
 
 
+# ================== (30) نقطة سباكس: كول فوقها وبوت تحتها بإغلاق ساعة ==================
+ENABLE_SPXP = True               # True = شغال | False = مطفي
+SPXP_FILTER = 10                 # كم نقطة يبعد إغلاق الساعة عن النقطة عشان ينحسب
+SPXP_MAX_AGE_MIN = 45            # تنبيه ساعة أقدم من كذا ما ينرسل (لو البوت اشتغل متأخر)
+SPXP_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "spx_pivot.txt")
+_spxp_running = threading.Event()
+_spxp = {"levels": None, "day": None, "hour": None, "last": 0.0, "px": None, "loaded": False}
+
+
+def spxp_hours(df, day):
+    """[(وقت إغلاق الساعة، السعر)] لشموع الساعة الكاملة من 9:30، من بيانات 5 دقايق."""
+    op, out = pd.Timestamp(day).tz_localize(NY) + pd.Timedelta(hours=9, minutes=30), []
+    for i in range(1, 7):
+        end = op + pd.Timedelta(hours=i)
+        bar = end - pd.Timedelta(minutes=5)
+        if bar in df.index:
+            out.append((end, float(df.loc[bar, "Close"])))
+    return out
+
+
+def spxp_events(hours, p):
+    """[(الوقت، call أو put، السعر، الاتجاه قبله)] - أول إشارة وكل انقلاب."""
+    side, out = None, []
+    for t, c in hours:
+        new = "call" if c >= p + SPXP_FILTER else "put" if c <= p - SPXP_FILTER else None
+        if new and new != side:
+            out.append((t, new, c, side))
+            side = new
+    return out
+
+
+def spxp_levels_message(day, prev, px):
+    p, s1 = px["^GSPC"], em_sigma(px["^GSPC"], px["^VIX"])
+    return (f"🎯 سباكس — جلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d}\n\n"
+            f"📍 النقطة المرجعية: {p:,.2f}\n"
+            f"🧮 الحد الأعلى {p + s1:,.2f} - الانحراف {s1:,.2f} = {p:,.2f}\n\n"
+            f"🟢 كول: إغلاق ساعة فوق {p + SPXP_FILTER:,.2f}\n"
+            f"🔴 بوت: إغلاق ساعة تحت {p - SPXP_FILTER:,.2f}\n\n"
+            f"الحد الأعلى: {p + s1:,.2f}\nالحد الأدنى: {p - s1:,.2f}")
+
+
+def spxp_event_message(ev, px):
+    t, kind, c, was = ev
+    p, s1, up = px["^GSPC"], em_sigma(px["^GSPC"], px["^VIX"]), kind == "call"
+    return (f"{'🟢 سباكس: كول' if up else '🔴 سباكس: بوت'}{' (انقلب الاتجاه)' if was else ''}\n"
+            f"إغلاق ساعة {t:%H:%M} نيويورك ({t.tz_convert(LOCAL_TZ):%H:%M} توقيتك): {c:,.2f}\n"
+            f"📍 النقطة المرجعية: {p:,.2f} ({'فوقها' if up else 'تحتها'} بـ {abs(c - p):,.2f} نقطة)\n"
+            f"{'الحد الأعلى' if up else 'الحد الأدنى'}: {p + s1 if up else p - s1:,.2f}")
+
+
+def spxp_due_hour(now):
+    """آخر شمعة ساعة قفلت اليوم (من دقيقة بعد الإغلاق)، أو None."""
+    if not em_is_session(now.date()):
+        return None
+    op = now.normalize() + pd.Timedelta(hours=9, minutes=30)
+    n = min(int((now - op - pd.Timedelta(minutes=1)).total_seconds() // 3600), 6)
+    end = op + pd.Timedelta(hours=n)
+    return end if n >= 1 and now - end <= pd.Timedelta(minutes=SPXP_MAX_AGE_MIN) else None
+
+
+def _spxp_save():
+    try:
+        with open(SPXP_STATE, "w", encoding="utf-8") as f:
+            f.write(f"{_spxp['levels'] or ''}|{_spxp['hour'] or ''}")
+    except Exception as e:
+        log(f"نقطة سباكس: ما قدرت أحفظ الحالة: {e}")
+
+
+def _spxp_px(day):
+    """(الجلسة السابقة، {إغلاق سباكس وVIX}) أو None لو ناقصة."""
+    if _spxp["px"] and _spxp["day"] == day:
+        return _spxp["px"]
+    prev, px = em_fetch(day)
+    if "^GSPC" not in px or "^VIX" not in px:
+        log(f"نقطة سباكس: بيانات {prev} ناقصة، أعيد")
+        return None
+    _spxp.update(day=day, px=(prev, px))
+    return prev, px
+
+
+def spxp_bars(day):
+    for _, df in download_batches(["^GSPC"], 1, period="5d" if day == pd.Timestamp.now(tz=NY).date() else "1mo",
+                                  interval="5m", prepost=False):
+        df = to_ny(df)
+        return df[[d.date() == day for d in df.index]]
+    return None
+
+
+def spxp_job(now):
+    nxt = rng_target(now)
+    if nxt and _spxp["levels"] != str(nxt):              # مستويات الجلسة الجاية
+        got = _spxp_px(nxt)
+        if got:
+            _spxp["levels"] = str(nxt)                   # يتسجل قبل الإرسال عشان ما يتكرر
+            _spxp_save()
+            send_telegram(spxp_levels_message(nxt, *got), kind="spxp")
+    due = spxp_due_hour(now)
+    if due is None or _spxp["hour"] == due.isoformat():
+        return
+    got, df = _spxp_px(now.date()), spxp_bars(now.date())
+    if not got or df is None or not len(df):
+        return
+    hours = spxp_hours(df, now.date())
+    # الشمعة لازم تكون خلصت: فيه شمعة بعدها، أو مر 3 دقايق على الإغلاق
+    if not hours or hours[-1][0] != due or not (df.index[-1] >= due or now - due >= pd.Timedelta(minutes=3)):
+        return
+    _spxp["hour"] = due.isoformat()
+    _spxp_save()
+    for ev in spxp_events(hours, got[1]["^GSPC"]):
+        if ev[0] == due:
+            send_telegram(spxp_event_message(ev, got[1]), kind="spxp")
+
+
+def spxp_maybe_start(now=None):
+    """المستويات بعد كل إغلاق + فحص كل ساعة وقت السوق - بخيط لحاله."""
+    if not ENABLE_SPXP or _spxp_running.is_set():
+        return None
+    if not _spxp["loaded"]:
+        _spxp["loaded"] = True
+        try:
+            with open(SPXP_STATE, encoding="utf-8") as f:
+                a, _, b = f.read().strip().partition("|")
+                _spxp.update(levels=a or None, hour=b or None)
+        except FileNotFoundError:
+            pass
+    now = now or pd.Timestamp.now(tz=NY)
+    nxt, due = rng_target(now), spxp_due_hour(now)
+    hour = due is not None and _spxp["hour"] != due.isoformat()
+    if not hour and not (nxt and _spxp["levels"] != str(nxt)):
+        return None
+    if time.time() - _spxp["last"] < (60 if hour else EM_RETRY_MIN * 60):
+        return None
+    _spxp["last"] = time.time()
+    _spxp_running.set()
+
+    def run():
+        try:
+            spxp_job(now)
+        except Exception as e:
+            log(f"نقطة سباكس: خطأ - {type(e).__name__}: {e}")
+        finally:
+            _spxp_running.clear()
+
+    th = threading.Thread(target=run, daemon=True, name="spxp")
+    th.start()
+    return th
+
+
+def spxp_self_test():
+    """python gap_scanner.py --spxptest — يجرب النقطة والإشارات والموعد بدون نت."""
+    global em_fetch, spxp_bars, send_telegram, SPXP_STATE
+    import tempfile
+    saved, st, got = (em_fetch, spxp_bars, send_telegram, SPXP_STATE), dict(_spxp), []
+    T = lambda x: pd.Timestamp(x, tz=NY)
+    P, V, D = 7430.93, 14.82, "2026-12-28"
+    kinds = lambda *cs: [e[1] for e in spxp_events([(T(f"{D} 10:30") + pd.Timedelta(hours=i), c) for i, c in enumerate(cs)], P)]
+    assert kinds(P + 9.9, P - 9.9) == [] and kinds(P + 10) == ["call"] and kinds(P - 10) == ["put"]
+    assert kinds(P + 15, P + 2, P + 20) == ["call"]                     # باقي فوق النقطة: ما يتكرر
+    assert kinds(P + 15, P - 5, P + 12) == ["call"] and kinds(P + 15, P - 12) == ["call", "put"]
+    assert spxp_due_hour(T(f"{D} 10:30:30")) is None and spxp_due_hour(T(f"{D} 10:31")) == T(f"{D} 10:30")
+    assert spxp_due_hour(T(f"{D} 15:31")) == T(f"{D} 15:30") and spxp_due_hour(T(f"{D} 16:31")) is None
+    assert spxp_due_hour(T("2026-12-25 11:31")) is None and spxp_due_hour(T("2026-12-26 11:31")) is None
+    closes = {"10:30": 7412.0, "11:30": 7415.0, "12:30": 7436.0, "13:30": 7445.0}
+    idx = pd.date_range(T(f"{D} 09:30"), T(f"{D} 15:55"), freq="5min")
+    full = pd.DataFrame({"Close": [closes.get(f"{i + pd.Timedelta(minutes=5):%H:%M}", 7400.0) for i in idx]}, index=idx)
+    clock = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            SPXP_STATE = os.path.join(tmp, "p")
+            em_fetch = lambda day: (em_prev_session(day), {"^GSPC": P, "^VIX": V})
+            spxp_bars = lambda day: full[full.index <= clock["now"] - pd.Timedelta(minutes=clock.get("lag", 0))]
+            send_telegram = lambda m, **k: got.append(m)
+            _spxp.update(levels=None, day=None, hour=None, last=0.0, px=None, loaded=False)
+
+            def at(x, lag=0):
+                got.clear()
+                clock.update(now=T(x), lag=lag)
+                _spxp["last"] = 0.0
+                th = spxp_maybe_start(T(x))
+                if th:
+                    th.join()
+                return "\n".join(got)
+            m = at("2026-12-24 16:31")
+            assert "النقطة المرجعية: 7,430.93" in m and "- الانحراف 69.37 = 7,430.93" in m and "7,440.93" in m and "7,420.93" in m and "7,500.30" in m and "7,361.56" in m, m
+            print(m + "\n")
+            assert at("2026-12-24 16:45") == "" and at(f"{D} 09:45") == ""
+            assert at(f"{D} 10:31", lag=15) == ""                       # البيانات متأخرة: ينتظر
+            m = at(f"{D} 10:47", lag=15)
+            assert "سباكس: بوت" in m and "7,412.00" in m and "تحتها بـ 18.93" in m, m
+            print(m + "\n")
+            _spxp.update(loaded=False, hour=None, levels=None)          # إعادة تشغيل: ما يتكرر
+            assert at(f"{D} 10:50") == "" and at(f"{D} 11:31") == ""    # نفس الاتجاه
+            assert at(f"{D} 12:31") == ""                               # فوق النقطة بأقل من 10
+            m = at(f"{D} 13:31")
+            assert "كول (انقلب الاتجاه)" in m and "فوقها بـ 14.07" in m, m
+            print(m)
+            print("SPX PIVOT TEST OK")
+        finally:
+            em_fetch, spxp_bars, send_telegram, SPXP_STATE = saved
+            _spxp.update(st)
+
+
 def main():
     if "--algotest" in sys.argv:
         algo_self_test()
@@ -9148,6 +9356,26 @@ def main():
         return
     if "--rngtest" in sys.argv:
         rng_self_test()
+        return
+    if "--spxptest" in sys.argv:
+        spxp_self_test()
+        return
+    if "--spxpnow" in sys.argv:   # على بيانات حقيقية: python gap_scanner.py --spxpnow [--send] [2026-12-30]
+        _load_chats()
+        now_ = pd.Timestamp.now(tz=NY)
+        ds = [a for a in sys.argv[1:] if re.fullmatch(r"\d{4}-\d\d-\d\d", a)]
+        day = pd.Timestamp(ds[0]).date() if ds else rng_target(now_) or now_.date()
+        got = _spxp_px(day)
+        if not got:
+            print("ما جات بيانات سباكس أو VIX")
+            return
+        df = spxp_bars(day) if day <= now_.date() else None
+        hours = [h for h in spxp_hours(df, day) if h[0] <= now_] if df is not None else []
+        for m in [spxp_levels_message(day, *got)] + [spxp_event_message(e, got[1]) for e in spxp_events(hours, got[1]["^GSPC"])]:
+            if "--send" in sys.argv:
+                send_telegram("🧪 تجربة\n" + m, kind="spxp")
+            else:
+                print(m + "\n")
         return
     if "--rngstarttest" in sys.argv:
         rng_start_self_test()
@@ -9295,6 +9523,7 @@ def main():
                       + (f" + نطاق الأسهم اليومي{' وأفضل العقود' if RNG_CONTRACTS else ''} ({len(RNG_SYMBOLS)} رمز، بعد كل إغلاق)" if ENABLE_RNG else "")
                       + (f" + نطاق الأسهم الأسبوعي ({len(RNGW_SYMBOLS)} رمز، بعد إغلاق الأسبوع)" if ENABLE_RNGW else "")
                       + (f" + نطاق سباكس اليومي (بعد كل إغلاق)" if ENABLE_EM_DAILY else "")
+                      + (f" + النقطة المرجعية لسباكس كول/بوت (إغلاق ساعة، فلتر {SPXP_FILTER:g} نقاط)" if ENABLE_SPXP else "")
                       + f"{pw4h_txt}\n"
                       f"الوقت: {pd.Timestamp.now(tz=LOCAL_TZ):%Y-%m-%d %H:%M} (توقيتك)")
     if not once:
@@ -9377,6 +9606,7 @@ def main():
             rng_start_maybe()          # (28)+(29) قائمة النطاق كاملة أول ما يشتغل بعد كل رفع
             rng_maybe_start()          # (28) نطاق الأسهم اليومي - بعد كل إغلاق
             rngw_maybe_start()         # (29) نطاق الأسهم الأسبوعي - بعد إغلاق آخر جلسة بالأسبوع
+            spxp_maybe_start()         # (30) نقطة سباكس: كول/بوت بإغلاق ساعة
             em_daily_maybe_start()     # (25) نطاق سباكس بالانحراف المعياري - بعد كل إغلاق
             # (1ي-2) قائمة سحب قمة/قاع أمس - أول ما يشتغل + كل يوم بعد الإغلاق (بخيط لحاله)
             pd1d_maybe_start(list(WATCH_SYMBOLS))
