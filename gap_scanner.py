@@ -88,6 +88,16 @@
       الأوردر بلوك أو 50% فيبوناتشي | التحيز لين إغلاق اليوم اللي بعده | الوقف طرف ذيل السحب
     - ENABLE_SWOB = False يطفيه | --swobtest تجربة بدون نت
 
+(26) سحب سيولة + تأكيد CISD - فريم ساعة - 59 سهم + QQQ + SPY (SCISD_SYMBOLS) (30 ديسمبر 2026)
+    - 🟢 سحب قاع الشمعة اليومية السابقة أو دعم (أسبوعي / يومي) ← إغلاق ساعة فوق افتتاح أول شمعة حمراء بالسلسلة → كول
+    - 🔴 سحب قمة الشمعة اليومية السابقة أو مقاومة ← إغلاق ساعة تحت افتتاح أول شمعة خضراء بالسلسلة → بوت
+    - أي سحب ينحسب حتى لو الثاني أو الثالث | التنبيه مع تأكيد CISD على طول، بدون انتظار الاختبار
+    - الأهداف: قيعان/قمم شموع 6 ساعات، والهدف الأخير الدعم (للبوت) أو المقاومة (للكول)
+    - شرط: الفرق بين المقاومة والدعم 10$ أو أكثر، وإلا ما فيه تنبيه | أبعد هدف 20$ عن الدخول (SWOB_TARGET_MAX_USD)
+    - العقد: ينتهي يوم التداول التالي (أو أقرب انتهاء بعده)، السترايك قبل الهدف الأخير مباشرة، فرق العرض والطلب أقل من 20$ للعقد
+    - ⚡ لو فيه حجم كبير على سترايك معين ينكتب بالتنبيه: حركة غير اعتيادية في السترايك
+    - ENABLE_SCISD = False يطفيه | --scisdtest تجربة بدون نت
+
 (11) سحب قمة الجمعة يوم الاثنين ثم سحب دعم الأسبوع السابق (فريم 4 ساعات) → كول
     - الاثنين: السعر يسحب قمة الجمعة ويرجع يختبرها وما يخترقها
     - بعدها ينزل لقاع الأسبوع السابق ويسحب السيولة (ذيل تحت الدعم وإغلاق فوقه)
@@ -105,8 +115,14 @@
     - لكل سهم: جدار الكول، جدار البوت، نقطة الانقلاب، صافي القاما، أكثر سترايك عقود مفتوحة، أكثر سترايك فوليوم
     - ENABLE_GEX_DAILY = False يطفيه | python short_bot.py --gexnow [--send] [NVDA ...] تجربة حقيقية
 
+(28) نطاق الأسهم اليومي + أفضل العقود داخل النطاق (RNG_SYMBOLS، 15 رمز)
+    - بعد كل إغلاق (RNG_AFTER_NY)، أو أول ما يشتغل البوت لو نطاق الجلسة الجاية ما انرسل
+    - لكل سهم: النطاق المتوقع للجلسة الجاية + أفضل كول وأفضل بوت سترايكهم داخل النطاق
+    - العقد: 400$ وأقل، الفرق أقل من 20$، حجم فوق 500، مفتوحة فوق 1000 | الجمعة أول، ثم أقرب يوم
+    - ENABLE_RNG = False يطفيه | --rngtest بدون نت | --rngnow [--send] [NVDA ...] على بيانات حقيقية
+
 (25) نطاق سباكس اليومي بالانحراف المعياري - من آخر إغلاق لـ S&P 500 وإغلاق VIX
-    - كل يوم سوق 1 الظهر بتوقيت الرياض (EM_AT_LOCAL)، رسالة وحدة، وما يرسل بعطل السوق
+    - بعد كل إغلاق (12:30 بالليل الرياض، بالصيف 11:30)، نطاق الجلسة الجاية، رسالة وحدة
     - الانحراف = الإغلاق × (VIX ÷ 100) ÷ جذر 252 | ويكتب نطاق VIX1D معه لو بياناته موجودة
     - ENABLE_EM_DAILY = False يطفيه | --emtest تجربة بدون نت | --emnow [--send] على بيانات حقيقية
 
@@ -115,6 +131,14 @@
     - تنفيذات نفس العقد خلال ثانية = صفقة وحدة: بلوك / سبليت / سويب (أكثر من بورصة)
     - بالتنبيه: العقد، العدد والسعر، البريميوم، بيد/أسك، سعر السهم، داخل/خارج المال، العقود المفتوحة
     - وقت السوق بس (9:25 - 4:15 نيويورك) | ENABLE_FLOW = False يطفيه | --flowtest تجربة بدون نت
+
+(27) سيولة العقود على سترايك واحد - كل الأسهم الأمريكية 2 مليار وفوق - من ألباكا (31 ديسمبر 2026)
+    - أي عقد (سهم + سترايك + انتهاء + كول/بوت) دخل عليه 500 ألف$ وفوق خلال 5 دقايق
+    - طلبات عادية مو بث، فما يتعارض مع بث الأوبشن في short_bot | يحتاج باقة Algo Trader Plus (OPRA)
+    - تنبيه واحد لكل عقد باليوم، وأقصى 5 لكل سهم | وقت السوق بس (9:30 - 4:15 نيويورك)
+    - المتوافقة شرعياً بس: تصنيف أبيان للأسهم المعروفة، والباقي فحص مبدئي من ياهو (acc_sharia) | OPTLIQ_SHARIA=0 يرسل الكل
+    - OPTLIQ=0 في Railway يطفيه | OPTLIQ_MIN_PREMIUM / OPTLIQ_MIN_CAP / OPTLIQ_MAX_PER_SYMBOL للتعديل
+    - --optliqtest تجربة بدون نت | --optliqnow [--send] [NVDA ...] على بيانات حقيقية (آخر 5 دقايق)
 
 (22) صفقات الدارك بول الكبيرة - أسهم MONTUE_SYMBOLS (59 سهم) - من ألباكا (19 ديسمبر 2026)
     - صفقة تنفذت خارج البورصات (رمز البورصة D = FINRA TRF) قيمتها 5 مليون$ وفوق (DP_MIN_NOTIONAL)
@@ -349,6 +373,17 @@ SWOB_USE_FIB = True              # True = الأوردر بلوك أو 50% في�
 SWOB_MAX_ALERT_DELAY_MIN = 30    # ما ينبه على اختبار قفل من أكثر من كذا دقيقة
 SWOB_REQUIRE_CONTRACT = False    # True = ما ينبه إلا لو لقى عقد | False = ينبه وفيه العقد لو انلقى
 SWOB_TARGETS = 3                 # عدد الأهداف
+# الأهداف (30 ديسمبر 2026): قيعان/قمم شموع 6 ساعات، والهدف الأخير أقرب دعم (للبوت) أو مقاومة (للكول)
+SWOB_TARGETS_6H_MODE = True      # True = الأهداف الجديدة | False = 3 دعوم/مقاومات يومية مثل قبل
+SWOB_MIN_RANGE_USD = 10.0        # أقل فرق بالدولار بين المستوى اللي انسحب والهدف الأخير (مقاومة ↔ دعم)
+SWOB_TARGET_MAX_USD = 20.0       # أبعد هدف عن سعر الدخول بالدولار
+SWOB_TARGET_FRAME_MIN = 360      # فريم الأهداف: 6 ساعات
+SWOB_TARGET_GAP_PCT = 0.3        # أقل مسافة بين كل هدف واللي بعده (وبين الدخول والأول) %
+# العقد (30 ديسمبر 2026): السترايك في حدود 2% من السعر، وما يتعدى الدعم اليومي (للبوت) أو المقاومة (للكول)
+SWOB_NEAR_OPTION = True          # True = العقد الجديد | False = العقد القديم (أكثر من 15 يوم)
+SWOB_NEAR_MOVE_PCT = 2.0         # السترايك على هبوط كذا % للبوت (أو صعود كذا % للكول)
+SWOB_NEAR_MAX_SPREAD_USD = 20.0  # فرق العرض والطلب للعقد كامل أقل من كذا دولار
+SWOB_NEAR_MAX_DAYS = 10          # الانتهاء: اليوم التالي، وإلا أقرب انتهاء خلال كذا يوم
 SWOB_TARGET_MIN_USD = 12.0       # كل هدف أبعد من كذا دولار عن سعر الدخول
 SWOB_OPT_MIN_DTE = 15            # العقد أكثر من 15 يوم
 SWOB_OPT_MAX_DTE = 60            # أبعد انتهاء يدوّر فيه
@@ -360,6 +395,29 @@ SWOB_OPT_MAX_IV = 1.0            # IV أقل من 100%
 SWOB_BREAK_1H = True             # True = كسر الهيكل بإغلاق شمعة ساعة ورا افتتاح أول شمعة بالسلسلة | False = 15 دقيقة
 SWOB_CISD_MAX_BARS = 12          # أطول سلسلة شموع ساعة يرجع لها CISD
 # إعدادات بوت الشورت اللي يحتاجها القسم (نفس القيم)
+# ---- (26) سحب سيولة + تأكيد CISD - فريم ساعة - أي سحب (الأول أو الثاني أو الثالث) ----
+#   المستويات: قاع/قمة الشمعة اليومية السابقة (9:30-4) + الأسبوع السابق + دعم/مقاومة يومي ما انكسر بإغلاق
+#   السحب: شمعة ساعة طلعت برا المستوى وقفلت داخله، والسعر جاي من الداخل (بنفس الشمعة أو اللي قبلها)
+#   التأكيد (CISD): أول إغلاق ساعة ورا افتتاح أول شمعة بالسلسلة اللي سحبت = التنبيه
+#   إغلاق ساعة برا المستوى يلغي هالسحب بس، والسحب اللي بعده ينحسب عادي
+ENABLE_SCISD = True              # True = شغال | False = مطفي
+SCISD_SYMBOLS = list(SWOB_SYMBOLS) + [x for x in ("QQQ", "SPY") if x not in SWOB_SYMBOLS]   # 59 سهم + الصناديق (لهالقسم بس)
+SCISD_LOW = True                 # 🟢 سحب القاع / الدعم (كول)
+SCISD_HIGH = True                # 🔴 سحب القمة / المقاومة (بوت)
+SCISD_WEEKLY = True              # يشمل قاع/قمة الأسبوع السابق
+SCISD_DAILY_SR = True            # يشمل دعم/مقاومة يومي (قيعان وقمم واضحة بآخر 15 يوم)
+SCISD_REQUIRE_FVG = False        # True = لازم فير فاليو قاب 15 دقيقة مع الكسر (تنبيهات أقل) | False = ينكتب لو موجود
+SCISD_OPT_MAX_SPREAD_USD = 20.0  # فرق العرض والطلب للعقد كامل (100 سهم) أقل من كذا دولار (20$ = 0.20)
+SCISD_OPT_MAX_DAYS = 10          # لو ما فيه انتهاء اليوم التالي: أقرب انتهاء خلال كذا يوم
+SCISD_UOA = True                 # ⚡ كشف الحركة غير الاعتيادية بالسترايكات | False = مطفي
+SCISD_UOA_MIN_VOL = 1000         # أقل حجم تداول على السترايك
+SCISD_UOA_X_MEDIAN = 5.0         # الحجم كذا ضعف وسيط السترايكات القريبة (نفس النوع والانتهاء)
+SCISD_UOA_X_OI = 1.5             # الحجم كذا ضعف العقود المفتوحة (لو معروفة)
+SCISD_UOA_NEAR_PCT = 10.0        # السترايكات اللي تبعد لين كذا % عن السعر
+SCISD_UOA_MAX = 2                # أكثر عدد سترايكات تنكتب بالتنبيه
+SCISD_MAX_BARS = 12              # التأكيد خلال كذا شمعة ساعة من السحب
+SCISD_MAX_ALERT_DELAY_MIN = 30   # ما ينبه على تأكيد قفل من أكثر من كذا دقيقة
+
 SWEEP_OVERNIGHT = True           # True = السحب والكسر يشملون الجلسة الليلية (من ألباكا) | False = 4 الفجر - 8 بالليل
 SWEEP_REQUIRE_ENTRY = True       # True = بدون CISD أو أوردر بلوك ما فيه تنبيه
 ENTRY_OB_MIN_BODY = 0.30         # "واضح": جسم شمعة الأوردر بلوك 30% من طولها وفوق (يشيل الدوجي)
@@ -465,12 +523,10 @@ GEX_SYMBOLS = [s.strip().upper() for s in os.environ.get("GEX_SYMBOLS", "").spli
 ]
 GEX_DAILY_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "gex_daily.txt")
 
-# ---- (25) نطاق سباكس اليومي بالانحراف المعياري (قبل الافتتاح) ----
+# ---- (25) نطاق سباكس اليومي بالانحراف المعياري (بعد كل إغلاق، نفس موعد RNG_AFTER_NY) ----
 ENABLE_EM_DAILY = True           # True = يرسل نطاق اليوم | False = يطفيه
-EM_AT_LOCAL = (13, 0)            # وقت الإرسال بتوقيت الرياض (1 الظهر = 5 الفجر نيويورك بالشتاء / 6 بالصيف)
-EM_GIVEUP_LOCAL = (16, 0)           # لو البيانات ناقصة يعيد المحاولة لين هالوقت، وبعده يرسل إنها ما توفرت
-EM_UNTIL_LOCAL = (19, 0)            # لو البوت اشتغل بعد كذا وما انرسل، ينتظر لليوم الجاي
-EM_RETRY_MIN = 5                 # كم دقيقة بين المحاولات
+EM_GIVEUP_NY = (8, 0)            # لو البيانات ناقصة يعيد المحاولة لين هالوقت من يوم الجلسة، وبعده يرسل إنها ما توفرت
+EM_RETRY_MIN = 10                # كم دقيقة بين المحاولات
 EM_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "em_daily.txt")
 
 SWEEP_CHART_BARS = 30            # كم شمعة 4 ساعات تطلع بالصورة
@@ -496,6 +552,25 @@ FLOW_STRIKE_RANGE_PCT = 20       # السترايكات داخل ±كذا % من
 FLOW_AGG_SEC = 1.0               # تنفيذات نفس العقد خلال هالمدة = صفقة وحدة
 FLOW_SESSION_NY = ((9, 25), (16, 15))   # البث يفتح بهالوقت بس (نيويورك)
 FLOW_SUB_CHUNK = 1000            # كم عقد بكل رسالة اشتراك
+
+# ---- (27) سيولة العقود على سترايك واحد - كل الأسهم 2 مليار وفوق ----
+ENABLE_OPTLIQ = os.environ.get("OPTLIQ", "1") != "0"                          # 0 = يطفي هالقسم
+OPTLIQ_MIN_CAP = float(os.environ.get("OPTLIQ_MIN_CAP", "2000000000"))        # القيمة السوقية وفوق
+OPTLIQ_MIN_PREMIUM = float(os.environ.get("OPTLIQ_MIN_PREMIUM", "500000"))    # السيولة على العقد خلال النافذة ($)
+OPTLIQ_WINDOW_MIN = 5            # نافذة تجميع السيولة بالدقايق
+OPTLIQ_MAX_PER_SYMBOL = int(os.environ.get("OPTLIQ_MAX_PER_SYMBOL", "5"))     # أقصى تنبيهات لكل سهم باليوم | 0 = بدون حد
+OPTLIQ_MAX_DTE = 365             # العقود اللي تنتهي خلال كذا يوم (يشمل عقود اليوم)
+OPTLIQ_POLL_SEC = 60             # أقل فاصل بين كل فحص والثاني (الفحص نفسه ياخذ وقت لأن الأسهم كثيرة)
+OPTLIQ_WORKERS = 12              # كم طلب مع بعض
+OPTLIQ_REQ_PER_SEC = 80          # ≈ 4800 طلب بالدقيقة (حد الباقة 10,000) عشان يبقى مجال للأقسام الثانية
+OPTLIQ_LIST_OVER = 6             # لو طلع أكثر من كذا تنبيه بفحص واحد، تنرسل كقائمة (حد تيليجرام للرسائل)
+OPTLIQ_SHARIA = os.environ.get("OPTLIQ_SHARIA", "1") != "0"                  # 1 = المتوافقة شرعياً بس | 0 = كل الأسهم
+# تصنيف أبيان بتاريخ 31 ديسمبر 2026 (يتغير مع القوائم المالية، راجعه كل ربع سنة)
+OPTLIQ_HALAL = set("AAPL NVDA AVGO TSLA LLY MU AMD V MA XOM JNJ CSCO SNDK".split())
+OPTLIQ_NOT_HALAL = set("MSFT GOOGL GOOG META WMT PLTR AMZN BRK.B BRKB JPM ABBV MSTR MRNA".split())   # غير متوافق أو مشكوك فيه
+OPTLIQ_SHARIA_DAYS = 7           # نتيجة الفحص المبدئي تنحفظ كذا يوم
+OPTLIQ_SHARIA_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "optliq_sharia.json")
+OPTLIQ_SENT_FILE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "optliq_sent.txt")
 
 # ---- (18) CISD + سحب سيولة + فير فاليو قاب - فريم 15 دقيقة - قائمة المراقبة ----
 #   🟢 صعودي: شمعتين حمراء أو أكثر ورا بعض، بعدها سحب سيولة تحت قاع الشموع اللي قبلها،
@@ -4015,6 +4090,9 @@ def _pdr1h_option_rows(t, put, spot, d1, d2):
                     if delta is None:
                         delta = _bs_delta(spot, k, _opt_years(exp), iv, put)
                     vol = (sn.get("dailyBar") or {}).get("v") or 0
+                    bar_t = (sn.get("dailyBar") or {}).get("t")
+                    if bar_t:                            # يوم الحجم (العقد اللي ما تداول اليوم يرجع حجم يوم قديم)
+                        _OPT_BAR_DAY[sym] = pd.Timestamp(bar_t).tz_convert(NY).date()
                     rows.append((exp, k, delta, q.get("bp"), q.get("ap"), sym, iv, g.get("gamma"), vol, "Alpaca"))
                 token = js.get("next_page_token")
                 if not token:
@@ -4046,6 +4124,7 @@ def _pdr1h_option_rows(t, put, spot, d1, d2):
 
 
 _OI_CACHE = {}
+_OPT_BAR_DAY = {}                # رمز العقد -> يوم آخر شمعة يومية (تاريخ الحجم)
 
 
 def _opt_open_interest(t, x):
@@ -4395,7 +4474,7 @@ def em_fetch(day):
 def em_message(day, prev, px):
     c, vix, v1 = px["^GSPC"], px["^VIX"], px.get("^VIX1D")
     s = em_sigma(c, vix)
-    lines = [f"📐 نطاق سباكس المتوقع اليوم - {day:%Y-%m-%d}",
+    lines = [f"📐 نطاق سباكس المتوقع لجلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d}",
              f"إغلاق {prev:%m-%d}: {c:,.2f} | VIX: {vix:.2f}",
              f"الانحراف اليومي: ±{s:,.1f} نقطة ({s / c * 100:.2f}%)", ""]
     for k, pct in ((1, "68%"), (2, "95%"), (3, "99.7%")):
@@ -4422,11 +4501,12 @@ _em_done_day = None      # احتياط لو ما انحفظ الملف
 
 def em_daily_job(now):
     global _em_done_day
-    day = now.date()
+    day = rng_target(now)
+    if day is None:
+        return
     prev, px = em_fetch(day)
     ok = "^GSPC" in px and "^VIX" in px
-    loc = now.tz_convert(LOCAL_TZ)
-    if not ok and (loc.hour, loc.minute) < EM_GIVEUP_LOCAL:
+    if not ok and (now.date() < day or (now.hour, now.minute) < EM_GIVEUP_NY):
         log(f"نطاق سباكس: بيانات {prev} ناقصة، أعيد بعد {EM_RETRY_MIN} دقايق")
         return
     _em_done_day = str(day)                     # يتسجل قبل الإرسال عشان ما يتكرر
@@ -4438,19 +4518,19 @@ def em_daily_job(now):
     if ok:
         send_telegram(em_message(day, prev, px), kind="em")
     else:
-        send_telegram(f"📐 نطاق سباكس - {day}\nما توفر إغلاق {prev} لسباكس أو VIX من ياهو، فما فيه نطاق اليوم.", kind="em")
+        send_telegram(f"📐 نطاق سباكس - {day}\nما توفر إغلاق {prev} لسباكس أو VIX من ياهو، فما فيه نطاق لهالجلسة.", kind="em")
 
 
 def em_daily_maybe_start(now=None):
-    """مرة كل يوم سوق من EM_AT_LOCAL (توقيت الرياض) - بخيط لحاله."""
+    """نطاق الجلسة الجاية مرة وحدة بعد كل إغلاق (أو أول ما يشتغل البوت لو ما انرسل) - بخيط لحاله."""
     global _em_last_try
     if not ENABLE_EM_DAILY or _em_running.is_set():
         return None
     now = now or pd.Timestamp.now(tz=NY)
-    loc = now.tz_convert(LOCAL_TZ)
-    if not (EM_AT_LOCAL <= (loc.hour, loc.minute) < EM_UNTIL_LOCAL) or not em_is_session(now.date()):
+    day = rng_target(now)
+    if day is None:
         return None
-    day = str(now.date())
+    day = str(day)
     if _em_done_day == day or _em_sent_day() == day or time.time() - _em_last_try < EM_RETRY_MIN * 60:
         return None
     _em_last_try = time.time()
@@ -6113,6 +6193,429 @@ def flow_self_test():
     print("FLOW TEST OK")
 
 
+# ================== (27) سيولة العقود على سترايك واحد - كل الأسهم 2 مليار وفوق ==================
+_OPTLIQ_CAPS = {}
+_optliq_local = threading.local()
+_optliq_lock = threading.Lock()
+_optliq_next = [0.0]
+
+
+class _OptliqDenied(Exception):
+    """المفاتيح مرفوضة أو الاشتراك ما فيه OPRA."""
+
+
+def optliq_universe():
+    """الأسهم الأمريكية اللي قيمتها OPTLIQ_MIN_CAP وفوق. لو السكرينر ما رد: آخر قائمة، ثم قائمة المراقبة."""
+    caps = {}
+    for ex in ("nasdaq", "nyse", "amex"):
+        url = ("https://api.nasdaq.com/api/screener/stocks"
+               f"?tableonly=true&limit=10000&exchange={ex}&download=true")
+        try:
+            r = requests.get(url, headers={**HEADERS, "Accept": "application/json"}, timeout=30)
+            data = r.json().get("data") or {}
+            for row in data.get("rows") or (data.get("table") or {}).get("rows") or []:
+                sym, cap = str(row.get("symbol", "")).strip().upper(), _to_number(row.get("marketCap"))
+                if re.fullmatch(r"[A-Z]{1,5}(/[A-Z])?", sym) and cap >= OPTLIQ_MIN_CAP:
+                    caps[sym.replace("/", ".")] = cap
+        except Exception as e:
+            log(f"سيولة العقود: ما قدرت أجيب أسهم {ex.upper()}: {e}")
+    if caps:
+        _OPTLIQ_CAPS.clear()
+        _OPTLIQ_CAPS.update(caps)
+    log(f"سيولة العقود: {len(_OPTLIQ_CAPS)} سهم (قيمتها {OPTLIQ_MIN_CAP / 1e9:g} مليار وفوق)")
+    return sorted(_OPTLIQ_CAPS) or stocks_only(WATCH_SYMBOLS)
+
+
+def _optliq_get(path, params):
+    """طلب بيانات من ألباكا بسرعة محدودة، ويعيد المحاولة لو فشل مؤقت."""
+    if not hasattr(_optliq_local, "s"):
+        _optliq_local.s = requests.Session()
+        _optliq_local.s.headers.update({"APCA-API-KEY-ID": ALPACA_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET})
+    err = None
+    for attempt in range(3):
+        with _optliq_lock:
+            now = time.monotonic()
+            wait = _optliq_next[0] - now
+            _optliq_next[0] = max(now, _optliq_next[0]) + 1 / OPTLIQ_REQ_PER_SEC
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            r = _optliq_local.s.get("https://data.alpaca.markets" + path, params=params, timeout=20)
+        except requests.RequestException as e:
+            err = e
+            time.sleep(1 + attempt)
+            continue
+        if r.status_code in (401, 403):
+            raise _OptliqDenied(f"{r.status_code} {r.text[:150]}")
+        if r.status_code == 429 or r.status_code >= 500:
+            err = f"HTTP {r.status_code}"
+            time.sleep(3 * (attempt + 1))
+            continue
+        r.raise_for_status()
+        return r.json()
+    raise RuntimeError(f"ألباكا ما ردت: {err}")
+
+
+def _optliq_iso(t):
+    return t.tz_convert("UTC").strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
+def _optliq_active(snapshots, since, day):
+    """العقود اللي تداولت من since وسيولة يومها كله وصلت الحد: {العقد: (بيد، أسك، حجم اليوم)}.
+    سيولة اليوم أكبر من أو تساوي سيولة النافذة، فاللي ما وصل الحد باليوم مستحيل يوصله بالنافذة."""
+    out = {}
+    for c, sn in (snapshots or {}).items():
+        sn = sn or {}
+        last = (sn.get("latestTrade") or {}).get("t")
+        if not last or pd.Timestamp(last) < since:
+            continue
+        b, vol = sn.get("dailyBar") or {}, None
+        if b.get("t") and pd.Timestamp(b["t"]).tz_convert(NY).date() == day:
+            vol = b.get("v") or 0
+            if vol * (b.get("vw") or 0) * 100 < OPTLIQ_MIN_PREMIUM * 0.95:    # هامش بسيط لتقريب المتوسط
+                continue
+        q = sn.get("latestQuote") or {}
+        out[c] = (q.get("bp"), q.get("ap"), vol)
+    return out
+
+
+def _optliq_chain(sym, since, day):
+    p = {"feed": "opra", "limit": 1000, "expiration_date_gte": day.isoformat(),
+         "expiration_date_lte": (day + timedelta(days=OPTLIQ_MAX_DTE)).isoformat()}
+    out = {}
+    while True:
+        js = _optliq_get(f"/v1beta1/options/snapshots/{sym}", p)
+        out.update(_optliq_active(js.get("snapshots"), since, day))
+        if not js.get("next_page_token"):
+            return out
+        p["page_token"] = js["next_page_token"]
+
+
+def _optliq_trades(contracts, start, end):
+    """{العقد: [(وقت، سعر، عدد)]} بين الوقتين."""
+    p = {"symbols": ",".join(contracts), "start": _optliq_iso(start), "end": _optliq_iso(end), "limit": 10000}
+    out = {}
+    while True:
+        js = _optliq_get("/v1beta1/options/trades", p)
+        for c, rows in (js.get("trades") or {}).items():
+            out.setdefault(c, []).extend((pd.Timestamp(x["t"]), float(x["p"]), int(x["s"])) for x in rows or [])
+        if not js.get("next_page_token"):
+            return out
+        p["page_token"] = js["next_page_token"]
+
+
+def optliq_window(prints):
+    """أكبر سيولة على العقد داخل أي نافذة OPTLIQ_WINDOW_MIN. يرجع صفقاتها أو None لو تحت الحد."""
+    prints = sorted(prints, key=lambda x: x[0])
+    w, lo, total, best, cut = pd.Timedelta(minutes=OPTLIQ_WINDOW_MIN), 0, 0.0, 0.0, None
+    for i, (t, px, size) in enumerate(prints):
+        total += px * size * 100
+        while prints[lo][0] <= t - w:
+            total -= prints[lo][1] * prints[lo][2] * 100
+            lo += 1
+        if total > best:
+            best, cut = total, (lo, i + 1)
+    return prints[cut[0]:cut[1]] if cut and best >= OPTLIQ_MIN_PREMIUM - 0.01 else None
+
+
+def optliq_scan(symbols, last, end, open_t):
+    """يفحص كل الأسهم. last = {السهم: آخر وقت انفحص} وما يتقدم إلا لو نجح السهم، فما تضيع صفقات لو فشل طلب.
+    يرجع [(العقد، صفقات النافذة، بيد، أسك، حجم اليوم)] مرتبة من الأكبر سيولة."""
+    day, w = end.tz_convert(NY).date(), pd.Timedelta(minutes=OPTLIQ_WINDOW_MIN)
+    since = {s: max(last.get(s, end - w), open_t) for s in symbols}
+    active, owner, bad = {}, {}, set()
+
+    def chain(s):
+        try:
+            return s, _optliq_chain(s, since[s], day), None
+        except _OptliqDenied:
+            raise
+        except Exception as e:
+            return s, {}, e
+
+    def trades(chunk):
+        try:
+            start = max(min(since[owner[c]] for c in chunk) - w, open_t)
+            return chunk, _optliq_trades(chunk, start, end), None
+        except _OptliqDenied:
+            raise
+        except Exception as e:
+            return chunk, {}, e
+
+    hits, err = [], None
+    with ThreadPoolExecutor(OPTLIQ_WORKERS) as ex:
+        for s, got, e in ex.map(chain, symbols):
+            if e:
+                bad.add(s)
+                err = e
+            active.update(got)
+            owner.update({c: s for c in got})
+        names = sorted(active)
+        for chunk, got, e in ex.map(trades, [names[i:i + 50] for i in range(0, len(names), 50)]):
+            if e:
+                bad.update(owner[c] for c in chunk)
+                err = e
+            for c, prints in got.items():
+                win = optliq_window(prints)
+                if win and _flow_parse(c):
+                    hits.append((c, win) + active.get(c, (None, None, None)))
+    for s in symbols:
+        if s not in bad:
+            last[s] = end
+    if bad:
+        log(f"سيولة العقود: {len(bad)} سهم ما كمل فحصه وينعاد بالفحص الجاي ({err})")
+    if len(bad) == len(symbols):
+        raise RuntimeError(f"كل الطلبات فشلت: {err}")
+    return sorted(hits, key=lambda h: -_optliq_prem(h[1]))
+
+
+def _optliq_prem(win):
+    return sum(x[1] * x[2] * 100 for x in win)
+
+
+_OPTLIQ_SH = {}       # السهم -> [تاريخ الفحص، متوافق؟]
+
+
+def _optliq_yahoo_verdict(sym):
+    """نتيجة acc_sharia من أرقام ياهو: ✅ / ❌ / ⚠️ / ⚪ (ناقص)."""
+    import yfinance as yf
+    inc = rev = None
+    with _YF_LOCK:
+        tk = yf.Ticker(sym.replace(".", "-"))
+        info = tk.info or {}
+        q = tk.income_stmt if info.get("industry") else None
+    if q is not None:
+        for row in ("Interest Income", "Interest Income Non Operating"):
+            if row in q.index and pd.notna(q.loc[row].iloc[0]):
+                inc = float(q.loc[row].iloc[0])
+                break
+        if "Total Revenue" in q.index and pd.notna(q.loc["Total Revenue"].iloc[0]):
+            rev = float(q.loc["Total Revenue"].iloc[0])
+    return acc_sharia(info.get("industry") or "", info.get("longBusinessSummary"),
+                      _OPTLIQ_CAPS.get(sym) or info.get("marketCap"), info.get("totalDebt"),
+                      info.get("totalCash"), inc, rev)[0][0]
+
+
+def optliq_halal(sym, today=None):
+    """True لو السهم متوافق. المشكوك فيه واللي بياناته ناقصة ما ينرسل."""
+    if sym in OPTLIQ_HALAL:
+        return True
+    if sym in OPTLIQ_NOT_HALAL:
+        return False
+    today = today or pd.Timestamp.now(tz=NY).date()
+    if not _OPTLIQ_SH:
+        try:
+            with open(OPTLIQ_SHARIA_FILE, encoding="utf-8") as f:
+                _OPTLIQ_SH.update(json.load(f))
+        except (OSError, ValueError):
+            pass
+    old = _OPTLIQ_SH.get(sym)
+    if old and (today - datetime.strptime(old[0], "%Y-%m-%d").date()).days < OPTLIQ_SHARIA_DAYS:
+        return old[1]
+    try:
+        v = _optliq_yahoo_verdict(sym)
+    except Exception as e:
+        log(f"سيولة العقود: {sym}: ما قدرت أفحص الشرعية: {e}")
+        return False
+    if v == "⚪":                                  # بيانات ناقصة: ما ينرسل، وينفحص مرة ثانية لو تكرر
+        return False
+    _OPTLIQ_SH[sym] = [today.isoformat(), v == "✅"]
+    try:
+        with open(OPTLIQ_SHARIA_FILE, "w", encoding="utf-8") as f:
+            json.dump(_OPTLIQ_SH, f)
+    except OSError:
+        pass
+    return v == "✅"
+
+
+def optliq_filter(hits, sent, day):
+    """تنبيه واحد لكل عقد باليوم، وأقصى OPTLIQ_MAX_PER_SYMBOL لكل سهم."""
+    out = []
+    for h in hits:
+        key, pre = f"{day}|{h[0]}", f"{day}|{_flow_parse(h[0])[0]}|"
+        n = sum(1 for k in sent if k.startswith(pre))
+        if key in sent or (OPTLIQ_MAX_PER_SYMBOL and n >= OPTLIQ_MAX_PER_SYMBOL):
+            continue
+        if OPTLIQ_SHARIA and not optliq_halal(_flow_parse(h[0])[0]):
+            continue
+        sent.update((key, f"{pre}{n + 1}"))
+        out.append(h)
+    return out
+
+
+def _optliq_message(h, spot=None):
+    c, win, bid, ask, vol = h
+    root, exp, is_call, k = _flow_parse(c)
+    prem, size = _optliq_prem(win), sum(x[2] for x in win)
+    avg = prem / size / 100
+    side, side_txt = _flow_side(avg, bid, ask)
+    t = win[-1][0]
+    dte = (exp - t.tz_convert(NY).date()).days
+    L = [f"💵 سيولة على سترايك — ${root}",
+         f"{'🟢 كول' if is_call else '🔴 بوت'} {k:g} | انتهاء {exp} ({dte} يوم)",
+         f"💰 السيولة: {_fmt_usd(prem)} خلال {OPTLIQ_WINDOW_MIN} دقايق",
+         f"{size:,} عقد في {len(win)} صفقة، متوسط السعر {avg:.2f}"]
+    if spot:
+        diff = (spot - k) if is_call else (k - spot)
+        L.append(f"السهم: {spot:.2f} — {'داخل المال' if diff > 0 else 'خارج المال'} بـ {abs(diff) / spot * 100:.1f}%")
+    if vol:
+        L.append(f"حجم العقد اليوم: {int(vol):,}")
+    L.append(f"التنفيذ: {side_txt} | القراءة: {_flow_sentiment(is_call, side)} (تقدير من آخر بيد/أسك)")
+    if OPTLIQ_SHARIA:
+        L.append("🕌 متوافق " + ("(تصنيف أبيان)" if root in OPTLIQ_HALAL else "(فحص مبدئي - تأكد منه في أبيان)"))
+    L.append(f"🕒 {t.tz_convert(NY):%I:%M %p} نيويورك | {t.tz_convert(LOCAL_TZ):%I:%M %p} توقيتك")
+    return "\n".join(L)
+
+
+def _optliq_line(h):
+    c, win, bid, ask, _ = h
+    root, exp, is_call, k = _flow_parse(c)
+    prem = _optliq_prem(win)
+    side = _flow_side(prem / sum(x[2] for x in win) / 100, bid, ask)[0]
+    return (f"${root} {'كول' if is_call else 'بوت'} {k:g} | {exp:%m-%d} | {_fmt_usd(prem)}"
+            f" | {_flow_sentiment(is_call, side)}")
+
+
+def optliq_send(hits, prefix=""):
+    if len(hits) <= OPTLIQ_LIST_OVER:
+        for h in hits:
+            root = _flow_parse(h[0])[0]
+            send_telegram(prefix + _optliq_message(h, _flow_spot(root)), sym=root)
+            time.sleep(3)
+        return
+    for i in range(0, len(hits), 20):
+        send_telegram(f"{prefix}💵 سيولة على سترايك — {len(hits)} عقد ({_fmt_usd(OPTLIQ_MIN_PREMIUM)} وفوق "
+                      f"خلال {OPTLIQ_WINDOW_MIN} دقايق)\n\n" + "\n".join(_optliq_line(h) for h in hits[i:i + 20])
+                      + "\n\nالقراءة تقدير من آخر بيد/أسك")
+        time.sleep(3)
+
+
+def _optliq_open(now):
+    return now.normalize() + pd.Timedelta(hours=9, minutes=30)
+
+
+def optliq_session(now=None):
+    now = now or pd.Timestamp.now(tz=NY)
+    return em_is_session(now.date()) and (9, 31) <= (now.hour, now.minute) < (16, 16)
+
+
+def optliq_run_forever():
+    sent, last, syms, day = _load_set(OPTLIQ_SENT_FILE), {}, [], None
+    fails, warned = 0, False
+    log(f"سيولة العقود: بدأ - {_fmt_usd(OPTLIQ_MIN_PREMIUM)} وفوق على سترايك واحد")
+    while True:
+        started = time.monotonic()
+        try:
+            now = pd.Timestamp.now(tz=NY)
+            if not optliq_session(now):
+                time.sleep(30)
+                continue
+            if day != now.date():
+                syms, day = optliq_universe(), now.date()
+                last.clear()
+                sent = {k for k in sent if k.startswith(f"{day}|")}
+            end = pd.Timestamp.now(tz=NY) - pd.Timedelta(seconds=3)
+            hits = optliq_scan(syms, last, end, _optliq_open(end))
+            before = set(sent)
+            new = optliq_filter(hits, sent, day)
+            for key in sent - before:
+                _append_line(OPTLIQ_SENT_FILE, key)
+            log(f"سيولة العقود: {len(syms)} سهم في {time.monotonic() - started:.0f} ثانية، {len(new)} تنبيه جديد")
+            optliq_send(new)
+            fails, warned = 0, False
+        except _OptliqDenied as e:
+            log(f"سيولة العقود: ألباكا رفضت الطلب: {e}")
+            if not warned:
+                warned = True
+                send_telegram("⚠️ سيولة العقود واقفة: ألباكا رفضت الطلب\n"
+                              "تأكد إن المفاتيح من حساب Algo Trader Plus وإن اتفاقية OPRA موقعة")
+            time.sleep(300)
+        except Exception as e:
+            fails += 1
+            log(f"سيولة العقود: خطأ {e}")
+            time.sleep(min(300, 15 * 2 ** min(fails, 5)))
+        time.sleep(max(1, OPTLIQ_POLL_SEC - (time.monotonic() - started)))
+
+
+def optliq_now(symbols, send=False):
+    """تجربة حقيقية على آخر OPTLIQ_WINDOW_MIN دقايق (وقت السوق)."""
+    end = pd.Timestamp.now(tz=NY) - pd.Timedelta(seconds=3)
+    t0 = time.monotonic()
+    hits = optliq_scan(symbols, {}, end, end - pd.Timedelta(minutes=OPTLIQ_WINDOW_MIN))
+    if OPTLIQ_SHARIA:
+        hits = [h for h in hits if optliq_halal(_flow_parse(h[0])[0])]
+    if send:
+        optliq_send(hits[:20], prefix="🧪 تجربة\n")
+    else:
+        for h in hits:
+            print(_optliq_message(h) + "\n")
+    print(f"{len(hits)} عقد من {len(symbols)} سهم في {time.monotonic() - t0:.0f} ثانية")
+
+
+def optliq_self_test():
+    """python gap_scanner.py --optliqtest — بدون نت."""
+    global _optliq_get, _optliq_yahoo_verdict, OPTLIQ_SHARIA_FILE
+    end = pd.Timestamp("2026-12-30 11:00", tz=NY)
+    at = lambda m: _optliq_iso(end - pd.Timedelta(minutes=m))
+    bar = lambda v, vw: {"t": "2026-12-30T05:00:00Z", "v": v, "vw": vw}
+    q = {"bp": 4.8, "ap": 5.0}
+    A, B, C, D, E = ("NVDA270115C00200000", "NVDA270115P00180000", "AMD270115C00150000",
+                     "AMD270115C00160000", "MU270115C00300000")
+    snaps = {"NVDA": {A: {"latestTrade": {"t": at(1)}, "latestQuote": q, "dailyBar": bar(3000, 5)},
+                      B: {"latestTrade": {"t": at(1)}, "latestQuote": q, "dailyBar": bar(100, 5)}},   # يومه 50 ألف
+             "AMD": {C: {"latestTrade": {"t": at(1)}, "latestQuote": q, "dailyBar": bar(9000, 5)},
+                     D: {"latestTrade": {"t": at(90)}, "latestQuote": q, "dailyBar": bar(9000, 5)}},  # قديم
+             "MU": {E: {"latestTrade": {"t": at(1)}, "latestQuote": q}}}
+    trades = {A: [(4, 5.0, 600), (1, 5.0, 500)],              # 550 ألف خلال 3 دقايق = ينبه
+              C: [(9, 4.8, 600), (1, 4.8, 600)],              # 576 ألف بس متباعدة 8 دقايق = ما ينبه
+              E: [(1, 4.8, 2000)]}                            # بدون شمعة يومية = ينفحص وينبه
+    asked, boom = [], {"MU"}
+
+    def fake(path, p):
+        if "snapshots" in path:
+            s = path.rsplit("/", 1)[1]
+            if s in boom:
+                raise RuntimeError("تجربة فشل")
+            items = sorted(snaps[s].items())
+            i = int(p.get("page_token") or 0)
+            return {"snapshots": dict(items[i:i + 1]), "next_page_token": str(i + 1) if i + 1 < len(items) else None}
+        asked.extend(p["symbols"].split(","))
+        return {"trades": {c: [{"t": at(m), "p": px, "s": n} for m, px, n in trades[c]]
+                           for c in p["symbols"].split(",")}, "next_page_token": None}
+
+    saved, _optliq_get = _optliq_get, fake
+    try:
+        last, open_t = {}, _optliq_open(end)
+        last.update({"NVDA": end - pd.Timedelta(minutes=2), "AMD": end - pd.Timedelta(minutes=5)})
+        hits = optliq_scan(["AMD", "MU", "NVDA"], last, end, open_t)
+        assert [h[0] for h in hits] == [A] and sorted(asked) == sorted([A, C]), (hits, asked)
+        assert last["NVDA"] == end and "MU" not in last       # اللي فشل ينعاد
+        boom.clear()
+        hits = optliq_scan(["AMD", "MU", "NVDA"], {}, end, open_t)
+        assert [h[0] for h in hits] == [E, A]                 # الأكبر أول
+    finally:
+        _optliq_get = saved
+    sent = set()
+    assert len(optliq_filter(hits, sent, "d")) == 2 and not optliq_filter(hits, sent, "d")
+    many = [(f"TSLA270115C00{300 + i}000",) + hits[0][1:] for i in range(8)]
+    assert len(optliq_filter(many, set(), "d")) == (OPTLIQ_MAX_PER_SYMBOL or 8)
+    amzn = [("AMZN270115C00250000",) + hits[0][1:]]
+    assert bool(optliq_filter(amzn, set(), "d")) != OPTLIQ_SHARIA        # غير متوافق = ما ينرسل
+    calls, sv = [], (_optliq_yahoo_verdict, OPTLIQ_SHARIA_FILE)
+    try:
+        OPTLIQ_SHARIA_FILE = os.devnull
+        _optliq_yahoo_verdict = lambda s: calls.append(s) or {"T1": "✅", "T2": "⚠️", "T3": "⚪"}[s]
+        assert [optliq_halal(x) for x in ("T1", "T1", "T2", "T3", "T3")] == [True, True, False, False, False]
+        assert calls == ["T1", "T2", "T3", "T3"]           # الناقص ينفحص مرة ثانية
+    finally:
+        _optliq_yahoo_verdict, OPTLIQ_SHARIA_FILE = sv
+        for x in ("T1", "T2"):
+            _OPTLIQ_SH.pop(x, None)
+    assert optliq_session(end) and not optliq_session(pd.Timestamp("2027-01-01 11:00", tz=NY))
+    print(_optliq_message(hits[1], 196.5) + "\n\n" + _optliq_line(hits[0]))
+    print("OPTLIQ TEST OK")
+
+
 # ================== (18) CISD + سحب سيولة + فير فاليو قاب - فريم 15 دقيقة ==================
 def _cisd_regular(df):
     """شموع 15 دقيقة للجلسة الرسمية بس (9:30 - 4 نيويورك)، أيام الأسبوع."""
@@ -6596,6 +7099,120 @@ def sweep_entry(c, r, side, label, t):
     return ent, True
 
 
+def swob_targets_6h(df, side, entry, before, pw_lv, lvl, now, info=None):
+    """هدفين من شموع 6 ساعات (قيعان/قمم ما انكسرت بعدها) ثم الهدف الأخير = أقرب دعم/مقاومة يومي أو أسبوعي
+    ما انكسر، ويبعد SWOB_MIN_RANGE_USD وفوق عن المستوى اللي انسحب. ما فيه دعم/مقاومة بهالفرق = [].
+    كل الأهداف داخل SWOB_TARGET_MAX_USD من الدخول؛ لو الدعم أبعد منها: أهداف 6 ساعات بس (لين 3)."""
+    put, ov = side == "high", sweep_ov()
+    col = "Low" if put else "High"
+    ahead = (lambda a, b: a - b) if put else (lambda a, b: b - a)      # كم b قدام a باتجاه الصفقة
+    edge = lambda x: float(x.min() if put else x.max())
+    gap = entry * SWOB_TARGET_GAP_PCT / 100
+    since = df[df.index >= before][col].astype(float)
+    ext = edge(since) if len(since) else None            # أبعد سعر من بداية اليوم: اللي انلمس ما ينحسب هدف
+    d = swob_level_bars(df[df.index < before])
+    cands = []
+    if pw_lv:
+        v = pw_lv["low" if put else "high"][0]
+        after = df[df.index >= _week_start(before)][col].astype(float)
+        if after.empty or ahead(edge(after), v) > 0:
+            cands.append((f"{'دعم أسبوعي' if put else 'مقاومة أسبوعية'} ({'قاع' if put else 'قمة'} الأسبوع السابق)", v))
+    if not d.empty:
+        days = d[col].astype(float).groupby(d.index.normalize()).agg("min" if put else "max")
+        for day, v in days.iloc[::-1].items():
+            if ext is None or ahead(ext, v) > 0:
+                ext = float(v)
+                cands.append((f"{'دعم يومي' if put else 'مقاومة يومية'} ({'قاع' if put else 'قمة'} {day:%m-%d})", ext))
+    ok = [x for x in cands if ahead(entry, x[1]) >= gap and abs(lvl - x[1]) >= SWOB_MIN_RANGE_USD]
+    near = ok or [x for x in cands if ahead(entry, x[1]) > 0]
+    if info is not None and near:                        # الدعم/المقاومة اللي ينحسب عليها السترايك
+        info["support"] = min(near, key=lambda x: ahead(entry, x[1]))
+    if not ok:
+        return []
+    last = min(ok, key=lambda x: ahead(entry, x[1]))
+    final = ahead(entry, last[1]) <= SWOB_TARGET_MAX_USD
+    out, ext, prev = [], None, entry
+    for ts, b in to_frame(df, SWOB_TARGET_FRAME_MIN, overnight=ov).iloc[::-1].iterrows():
+        v = float(b[col])
+        if ext is not None and ahead(ext, v) <= 0:
+            continue                                     # انكسر بعدها
+        ext = v
+        if b["end"] > now or ahead(prev, v) < gap or ahead(v, last[1]) < gap:
+            continue
+        if ahead(entry, v) > SWOB_TARGET_MAX_USD:
+            break                                        # اللي قبلها أبعد
+        out.append((f"{'قاع' if put else 'قمة'} شمعة 6 ساعات ({pd.Timestamp(ts).tz_convert(LOCAL_TZ):%m-%d %H:%M})", v))
+        prev = v
+        if len(out) >= SWOB_TARGETS - (1 if final else 0):
+            break
+    return out + ([last] if final else [])
+
+
+def swob_strike_limit(spot, put, support):
+    """أبعد سترايك مسموح: SWOB_NEAR_MOVE_PCT% من السعر، أو الدعم/المقاومة لو كانت أقرب."""
+    lim = spot * (1 - SWOB_NEAR_MOVE_PCT / 100) if put else spot * (1 + SWOB_NEAR_MOVE_PCT / 100)
+    if support is None:
+        return lim
+    return max(lim, support) if put else min(lim, support)
+
+
+def swob_near_option(t, spot, put, support, now):
+    """العقد: ينتهي اليوم التالي (أو أقرب انتهاء بعده)، والسترايك عند هبوط 2% (الكول: صعود 2%) بدون ما يتعدى الدعم/المقاومة.
+    الفرق أقل من SWOB_NEAR_MAX_SPREAD_USD والعقد SWOB_OPT_MAX_COST وأقل، وإلا ياخذ السترايك اللي بعده باتجاه السعر.
+    يرجع (العقد، المفتوحة) أو None."""
+    lim = swob_strike_limit(spot, put, support)
+    day = (pd.Timestamp(now) + pd.Timedelta(hours=4)).date()
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    rows = [x for x in _pdr1h_option_rows(t, put, spot, day + timedelta(days=1), day + timedelta(days=SWOB_NEAR_MAX_DAYS))
+            if x[0] > day]
+    if not rows:
+        return None
+    exp = min(x[0] for x in rows)
+    ok = [x for x in rows if x[0] == exp and ((lim <= x[1] < spot and x[1] != support) if put else (spot < x[1] <= lim and x[1] != support))
+          and x[3] and x[4] and 0 <= (x[4] - x[3]) * 100 < SWOB_NEAR_MAX_SPREAD_USD - 1e-6
+          and x[4] * 100 <= SWOB_OPT_MAX_COST]
+    if not ok:
+        return None
+    x = min(ok, key=lambda y: abs(y[1] - lim))
+    return x, int(_opt_open_interest(t, x) or 0)
+
+
+def swob_near_option_lines(t, put, got, sup, now, spot):
+    kind, lv = ("بوت", "الدعم") if put else ("كول", "المقاومة")
+    if not got:
+        return [f"📄 العقد: ما لقيت {kind} بين السعر و{swob_strike_limit(spot, put, sup[1] if sup else None):.2f} بالشروط",
+                f"(الفرق أقل من {SWOB_NEAR_MAX_SPREAD_USD:g}$، سعر العقد {SWOB_OPT_MAX_COST:g}$ وأقل)"]
+    x, oi = got
+    exp, k, delta, bid, ask, sym, iv = x[:7]
+    days = (exp - pd.Timestamp(now).date()).days
+    L = [f"📄 عقد مقترح: {t} {kind} {k:g} — انتهاء {exp:%Y-%m-%d} ({'يوم' if days == 1 else f'{days} أيام'})",
+         f"📍 السترايك يحتاج {'هبوط' if put else 'صعود'} {abs(k / spot - 1) * 100:.1f}% من {spot:.2f}"
+         + (f" | {lv}: {sup[1]:.2f}" if sup else ""),
+         f"السعر الحين: {(bid + ask) / 2:.2f}$ (العقد كامل {(bid + ask) * 50:,.0f}$) | بيد {bid:.2f} / أسك {ask:.2f} | الفرق {(ask - bid) * 100:.0f}$",
+         "الدلتا: " + (f"{delta:.2f}" if delta is not None else "—") + (f" | IV: {iv * 100:.0f}%" if iv else ""),
+         f"حجم التداول: {int(x[8] or 0):,} | العقود المفتوحة: {oi:,}"]
+    m = now.hour * 60 + now.minute
+    if now.weekday() >= 5 or not 9 * 60 + 30 <= m < 16 * 60:
+        L.append("⏰ سوق العقود مسكر الحين، والأسعار من آخر جلسة")
+    return L
+
+
+def swob_target_lines(targets, entry, lvl, put, risk=0):
+    """سطور الأهداف للتنبيه."""
+    sup = "دعم يومي" if put else "مقاومة يومية"
+    if not targets:
+        return [f"🎯 الأهداف: ما فيه أهداف بالشروط (الفرق {SWOB_MIN_RANGE_USD:g}$ وفوق، والهدف لين {SWOB_TARGET_MAX_USD:g}$)"]
+    final = "6 ساعات" not in targets[-1][0]
+    L = []
+    for i, (name, px) in enumerate(targets, 1):
+        L.append(f"🎯 {'الهدف الأخير' if final and i == len(targets) else f'الهدف {i}'}: {name} {px:.2f}  "
+                 f"({(px / entry - 1) * 100:+.2f}% | {abs(px - entry):.2f}$" + (f" | {abs(px - entry) / risk:.1f}R" if risk > 0 else "") + ")")
+    L.append(f"📏 الفرق بين {'المقاومة والدعم' if put else 'الدعم والمقاومة'}: {abs(lvl - targets[-1][1]):.2f}$" if final else
+             f"📏 أقرب {sup} أبعد من {SWOB_TARGET_MAX_USD:g}$، فالأهداف من شموع 6 ساعات بس")
+    return L
+
+
 def swob_targets(df, side, entry, before, pw_lv):
     """3 أهداف: قيعان (للهبوط) أو قمم (للصعود) أيام سابقة ما انكسرت بعدها، كل وحدة أبعد من 12$ عن الدخول."""
     d = swob_level_bars(df[df.index < before])
@@ -6870,7 +7487,36 @@ def _swob_hit(r):
     return "اختبر منطقة الدخول" if r["hit_ob"] else "اختبر 50% فيبوناتشي"
 
 
-def swob_message(t, side, lvl, lvl_day, r, targets, opt, setup_day, next_day, weekly=False):
+def live_price(t):
+    """آخر صفقة على السهم الآن من ألباكا: (السعر، وقتها)، أو None. بالليل (8 مساءً - 4 الفجر نيويورك) يشمل الجلسة الليلية."""
+    if not (ALPACA_KEY and ALPACA_SECRET):
+        return None
+    h, best = pd.Timestamp.now(tz=NY).hour, None
+    for feed in (("boats", "sip") if h >= 20 or h < 4 else ("sip",)):
+        try:
+            _alpaca_wait()
+            tr = _alpaca_data_get(f"/v2/stocks/{t}/trades/latest", {"feed": feed}).get("trade") or {}
+            if tr.get("p") and tr.get("t"):
+                ts = pd.Timestamp(tr["t"])
+                if best is None or ts > best[1]:
+                    best = (float(tr["p"]), ts)
+        except Exception as e:
+            log(f"السعر الآن: {t} ({feed}): {type(e).__name__}")
+    return best
+
+
+def live_price_line(t, df, entry):
+    """سطر سعر السهم وقت إرسال التنبيه. لو ألباكا ما ردت: آخر سعر بالبيانات مع وقته."""
+    got = live_price(t)
+    px, ts = got if got else (float(df["Close"].iloc[-1]), df.index[-1] + pd.Timedelta(minutes=GAP_BASE_MIN))
+    if got and ts.tzinfo is None:
+        ts = ts.tz_localize("UTC")
+    ts = min(ts, pd.Timestamp.now(tz=NY)) if not got else ts
+    return (f"💵 سعر السهم الآن: {px:.2f}$  ({(px / entry - 1) * 100:+.2f}% عن سعر التنبيه {entry:.2f})"
+            f" — {'آخر صفقة' if got else 'آخر سعر متوفر'} {ts.tz_convert(LOCAL_TZ):%m-%d %H:%M}")
+
+
+def swob_message(t, side, lvl, lvl_day, r, targets, opt, setup_day, next_day, weekly=False, live="", opt_lines=None):
     put = side == "high"
     kind = "بوت" if put else "كول"
     entry = r["rt_close"]
@@ -6881,30 +7527,36 @@ def swob_message(t, side, lvl, lvl_day, r, targets, opt, setup_day, next_day, we
     per = "الأسبوع السابق" if weekly else "اليوم السابق" + (" - يومي" if SWOB_LEVELS_DAILY else "")
     lvl_txt = (f"{'المقاومة (قمة' if put else 'الدعم (قاع'} {per}): {lvl:.2f}  (يوم {lvl_day})" if weekly else
                f"{'المقاومة (قمة' if put else 'الدعم (قاع'} {per}): {lvl:.2f}  (يوم {lvl_day:%m-%d})")
-    L = [f"{'🔴' if put else '🟢'} سحب سيولة {'مقاومة' if put else 'دعم'} {per.replace(' - يومي', '')} + كسر هيكل {fr} + اختبار الأوردر بلوك — {kind}",
+    L = [(f"{'🔴' if put else '🟢'} سحب سيولة {'مقاومة' if put else 'دعم'} {per.replace(' - يومي', '')} + كسر هيكل {fr} + اختبار الأوردر بلوك — {kind}" if weekly else
+          f"{'🔴' if put else '🟢'} {kind} — اختبار الأوردر بلوك عند {'مقاومة' if put else 'دعم'} اليوم السابق"),
          f"السهم: ${t}",
+         *([live] if live else []),
          f"🧭 التحيز: {'هابط 📉' if put else 'صاعد 📈'} — إعداد يوم {_swob_day(setup_day):%m-%d}"
          + (" (الاختبار باليوم التالي)" if next_day else ""),
          lvl_txt,
-         f"1️⃣ السحب: ذيل {'طلع' if put else 'نزل'} لـ {r['ext']:.2f}  ({'+' if put else '-'}{r['depth']:.2f}%) — {tz(r['sweep_start']):%m-%d %H:%M}",
-         f"2️⃣ كسر الهيكل: {r['confirm_txt'].replace('✅ التأكيد: ', '')} — {tz(r['end']):%m-%d %H:%M}",
+         *([f"1️⃣ السحب: ذيل {'طلع' if put else 'نزل'} لـ {r['ext']:.2f}  ({'+' if put else '-'}{r['depth']:.2f}%) — {tz(r['sweep_start']):%m-%d %H:%M}"] if weekly else []),
+         *([f"2️⃣ كسر الهيكل: {r['confirm_txt'].replace('✅ التأكيد: ', '')} — {tz(r['end']):%m-%d %H:%M}"] if weekly else []),
          f"🔀 CISD ({cisd_src} — {tz(r['cisd_t']):%m-%d %H:%M}): {r['cisd_ref']:.2f}",
          *([f"🟪 فير فاليو قاب: {r['fvg'][0]:.2f} - {r['fvg'][1]:.2f} ({tz(r['fvg'][2]):%m-%d %H:%M})"] if r.get("fvg") else []),
-         f"3️⃣ منطقة الدخول ({r['ob_src']}، فريم {zfr}): {r['ob_lo']:.2f} - {r['ob_hi']:.2f}",
+         f"{'3️⃣' if weekly else '1️⃣'} منطقة الدخول ({r['ob_src']}، فريم {zfr}): {r['ob_lo']:.2f} - {r['ob_hi']:.2f}",
          f"📐 50% فيبوناتشي للـ CISD: {r['fib']:.2f}  (من {r['ext']:.2f} إلى {r['leg']:.2f})",
-         f"4️⃣ الاختبار: {_swob_hit(r)} — شمعة {zfr} لمست {r['rt_touch']:.2f} وقفلت {entry:.2f} — {tz(r['rt_end']):%m-%d %H:%M}",
-         f"🛑 الوقف: {'قمة' if put else 'قاع'} السحب {r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
+         f"{'4️⃣' if weekly else '2️⃣'} الاختبار: {_swob_hit(r)} — شمعة {zfr} لمست {r['rt_touch']:.2f} وقفلت {entry:.2f} — {tz(r['rt_end']):%m-%d %H:%M}",
+         f"🛑 الوقف: {('قمة' if put else 'قاع') + ' السحب ' if weekly else ''}{r['ext']:.2f}  ({(r['ext'] / entry - 1) * 100:+.2f}%)"]
     risk = abs(entry - r["ext"])
-    for i, (name, px) in enumerate(targets, 1):
-        L.append(f"🎯 الهدف {i}: {name} {px:.2f}  ({(px / entry - 1) * 100:+.2f}%"
-                 + (f" | {abs(px - entry) / risk:.1f}R" if risk > 0 else "") + ")")
-    if len(targets) < SWOB_TARGETS:
-        L.append(f"🎯 {'الأهداف' if not targets else 'باقي الأهداف'}: ما فيه {'دعم يومي' if put else 'مقاومة يومية'} "
-                 f"أبعد من {SWOB_TARGET_MIN_USD:g}$ بالبيانات")
+    if SWOB_TARGETS_6H_MODE and not weekly:
+        L += swob_target_lines(targets, entry, lvl, put, risk)
+    else:
+        for i, (name, px) in enumerate(targets, 1):
+            L.append(f"🎯 الهدف {i}: {name} {px:.2f}  ({(px / entry - 1) * 100:+.2f}%"
+                     + (f" | {abs(px - entry) / risk:.1f}R" if risk > 0 else "") + ")")
+        if len(targets) < SWOB_TARGETS:
+            L.append(f"🎯 {'الأهداف' if not targets else 'باقي الأهداف'}: ما فيه {'دعم يومي' if put else 'مقاومة يومية'} "
+                     f"أبعد من {SWOB_TARGET_MIN_USD:g}$ بالبيانات")
     L.append(f"⏳ نهاية التحيز: إغلاق {tz(r['deadline']):%m-%d %H:%M}")
-    L += ["(الأوقات بتوقيتك)", ""] + _swob_opt_lines(opt, entry, f"{t} {kind}")
+    L += ["(الأوقات بتوقيتك)", ""] + (_swob_opt_lines(opt, entry, f"{t} {kind}") if opt_lines is None else opt_lines)
     L += ["", WKOPT_CHECK_LINE, "", "⚠️ محتوى تعليمي — تداول وهمي، ليست توصية للشراء."]
-    return "\n".join(L)
+    txt = "\n".join(L)
+    return txt if weekly else txt.replace("شمعة السحب", "الشمعة")   # الشروط نفسها، بس ما تنكتب
 
 
 def swob_check(t, df, now, sent):
@@ -6944,18 +7596,28 @@ def swob_check(t, df, now, sent):
                 continue
             put = side == "high"
             entry = r["rt_close"]
-            targets = swob_targets(df, side, entry, sweep_day_start(pd.Timestamp(r["rt_start"])), pw_lv)
-            opt = None
+            t_day = sweep_day_start(pd.Timestamp(r["rt_start"]))
+            info = {}
+            targets = (swob_targets_6h(df, side, entry, t_day, pw_lv, lvl, now, info) if SWOB_TARGETS_6H_MODE
+                       else swob_targets(df, side, entry, t_day, pw_lv))
+            opt, opt_lines, sup = None, None, info.get("support")
+            new_opt = SWOB_NEAR_OPTION and SWOB_TARGETS_6H_MODE
             try:
-                opt = swob_pick_option(t, entry, put)
+                if not new_opt:
+                    opt = swob_pick_option(t, entry, put)
+                else:
+                    opt = swob_near_option(t, entry, put, sup[1] if sup else None, now)
             except Exception as ex:
                 log(f"سحب أمس + كسر 15د + أوردر بلوك: {t}: العقد: {ex}")
+            if new_opt:
+                opt_lines = swob_near_option_lines(t, put, opt, sup, now, entry)
             if opt is None and SWOB_REQUIRE_CONTRACT:
                 continue
             sent.add(key)
             _append_line(GAP_SENT_FILE, key)
             next_day = pd.Timestamp(r["rt_start"]) >= day0 and S < day0
-            send_telegram(swob_with_gamma(swob_message(t, side, lvl, lvl_day, r, targets, opt, S, next_day), t, entry),
+            send_telegram(swob_with_gamma(swob_message(t, side, lvl, lvl_day, r, targets, opt, S, next_day,
+                                                        live=live_price_line(t, df, entry), opt_lines=opt_lines), t, entry),
                           kind="sweep", sym=t)
             hits += 1
     return hits
@@ -7001,6 +7663,67 @@ def swob_self_test():
     finally:
         SWOB_BREAK_1H = b1h_saved
     swob1h_self_test()
+    swob_targets_self_test()
+    swob_near_option_self_test()
+
+
+def swob_targets_self_test():
+    """الأهداف: شموع 6 ساعات ثم الدعم، الفرق 10$ وفوق، وأبعد هدف 20$."""
+    ny = ZoneInfo(NY)
+    T = lambda x: pd.Timestamp(x, tz=ny)
+    ix = pd.date_range("2026-12-21 04:00", "2026-12-23 02:15", freq="15min", tz=ny)
+    ix = ix[(ix.hour >= 4) & (ix.hour < 20) | (ix >= T("2026-12-22 20:00"))]
+    base = pd.DataFrame({"Open": 731.0, "High": 733.0, "Low": 730.0, "Close": 731.0}, index=ix)
+    base.loc[T("2026-12-22 10:00"), "High"] = 735.86
+    base.loc[T("2026-12-22 15:00"), "Low"] = 724.0        # قيعان شموع 6 ساعات
+    base.loc[T("2026-12-22 09:45"), "Low"] = 718.0
+    base.loc[T("2026-12-21 12:00"), "Low"] = 702.8        # دعم يومي بعيد
+    base.loc[T("2026-12-23 01:00"), "Low"] = 726.5
+    now = T("2026-12-23 02:32")
+    go = lambda d: swob_targets_6h(d, "high", 731.5, T("2026-12-22 20:00"), None, 735.86, now)
+    px = lambda d: [round(p, 2) for _, p in go(d)]
+    r = go(base)
+    assert px(base)[-1] == 718.0 and "دعم يومي" in r[-1][0] and "6 ساعات" in r[0][0], r
+    print("✅ أهداف 6 ساعات قبل الدعم اليومي السابق:", px(base))
+    far = base.copy()
+    far.loc[far["Low"] == 718.0, "Low"] = 700.0
+    r = go(far)
+    assert r and all("6 ساعات" in n and 731.5 - p <= 20 for n, p in r), r
+    print("✅ الدعم أبعد من 20$ = أهداف 6 ساعات بس:", px(far))
+    near = base.copy()
+    near["Low"] = near["Low"].clip(lower=726.4)
+    assert go(near) == [], go(near)
+    print("✅ الفرق بين المقاومة والدعم أقل من 10$ = ما فيه أهداف")
+
+
+def swob_near_option_self_test():
+    """السترايك قبل الدعم اليومي (مثل META: السعر 731.50، هبوط 2% ← 717.5 بدل 650)."""
+    global _pdr1h_option_rows, _opt_open_interest
+    saved = (_pdr1h_option_rows, _opt_open_interest)
+    now, wide = pd.Timestamp("2026-12-23 11:00", tz=ZoneInfo(NY)), set()
+    d = lambda x: datetime.strptime(x, "%Y-%m-%d").date()
+
+    def chain(t, put, spot, d1, d2):
+        assert d1 > now.date()
+        return [(e, k, -0.1 if put else 0.1, 1.0, 1.4 if k in wide else 1.1, f"{e}{k}", 0.4, None, 800, "TEST")
+                for e in (d("2026-12-24"), d("2026-12-28")) for k in [600 + 2.5 * i for i in range(80)]]
+    try:
+        _pdr1h_option_rows, _opt_open_interest = chain, (lambda t, x: 1500)
+        x, _ = swob_near_option("META", 731.5, True, 702.8, now)
+        assert x[1] == 717.5 and x[0] == d("2026-12-24"), x
+        print("\n".join(swob_near_option_lines("META", True, (x, 1500), ("دعم يومي (قاع 12-18)", 702.8), now, 731.5)))
+        wide.add(717.5)
+        assert swob_near_option("META", 731.5, True, 702.8, now)[0][1] == 720
+        assert swob_near_option("META", 731.5, True, 724.0, now)[0][1] == 725      # الدعم أقرب من 2%
+        assert swob_near_option("META", 731.5, True, None, now)[0][1] == 720
+        assert swob_near_option("META", 731.5, False, 746.0, now)[0][1] == 745
+        assert swob_near_option("META", 703.5, True, 702.8, now) is None
+        fri = pd.Timestamp("2026-12-18 21:00", tz=ZoneInfo(NY))
+        now = fri
+        assert swob_near_option("META", 731.5, True, 702.8, fri)[0][0] > d("2026-12-21")
+        print("✅ السترايك عند هبوط 2%، ولو الدعم أقرب ياخذ اللي قبله، ولو الفرق 20$ وفوق ياخذ اللي بعده | الكول بالعكس")
+    finally:
+        _pdr1h_option_rows, _opt_open_interest = saved
 
 
 def swob1h_self_test():
@@ -7051,8 +7774,8 @@ def swob1h_self_test():
         print("✅ ساعة 7:00 قفلت 452.50 فوق 451.60 (كسر) بس ما رجع يختبر = ما فيه تنبيه")
         assert run("2026-12-04 08:15", "2026-12-04 08:17") == 1, "ما نبه بعد الكسر والاختبار"
         m = got[-1]
-        assert "شمعة ساعة قفلت فوق افتتاح أول شمعة ساعة بالسلسلة الحمراء" in m and "451.60" in m, m
-        assert "كسر هيكل ساعة" in m and "فريم 15 دقيقة" in m, m
+        assert "افتتاح أول شمعة ساعة بالسلسلة الحمراء" in m and "451.60" in m, m
+        assert "كسر هيكل" not in m and "سحب" not in m and "فريم 15 دقيقة" in m, m
         print("✅ كسر ساعة فوق 451.60 + اختبار = تنبيه\n" + m)
         print("SWOB 1H TEST OK")
     finally:
@@ -7096,12 +7819,14 @@ def _swob_self_test_15m():
         assert run({"2026-11-20 12:30": [281.0, 283.6, 280.9, 281.6]}, "2026-11-20 12:45", "2026-11-20 12:47") == 1, "ما نبه"
         m = got[0]
         assert "اختبر 50% فيبوناتشي" in m and "283.90 - 284.60" in m and "فير فاليو قاب: 283.50 - 284.30" in m, m
-        assert "تحت أوطى قاع للشموع اللي سحبت المقاومة (283.00 < 284.30)" in m, m
-        assert "268.00" in m and "265.00" in m and "260.00" in m and "الهدف 3" in m, m
+        assert "السحب: ذيل" not in m and "كسر الهيكل" not in m, m
+        assert "الهدف الأخير: دعم يومي (قاع 11-18) 268.00" in m and "265.00" not in m, m
+        assert "الفرق بين المقاومة والدعم: 16.97$" in m, m
+        assert "سعر السهم الآن: 281.60$" in m, m
         print("✅ كسر تحت الشموع اللي سحبت + فير فاليو قاب + لمس 50% فيبوناتشي = تنبيه بوت\n" + m + "\n")
         nf = {"2026-11-20 10:45": [283.6, 284.4, 282.5, 283.0], "2026-11-20 12:30": [281.0, 283.6, 280.9, 281.6]}
         assert run(nf, "2026-11-20 12:45", "2026-11-20 12:47") == 1
-        assert "(CISD)" in got[0] and "فير فاليو قاب" in got[0], got[0]
+        assert "CISD (افتتاح" in got[0] and "فير فاليو قاب" in got[0], got[0]
         print("✅ ما فيه قاب وقت كسر الشموع اللي سحبت ← ينتظر، والكسر يجي بعدين على CISD مع قاب")
         assert run({"2026-11-20 12:30": [281.0, 284.0, 280.9, 281.6]}, "2026-11-20 12:45", "2026-11-20 12:47") == 1
         assert "منطقة الدخول + 50% فيبوناتشي" in got[0], got[0]
@@ -7132,12 +7857,353 @@ def swob_with_gamma(msg, t, spot):
     return g + "\n\n" + WKOPT_CHECK_LINE + b
 
 
+# ================== (26) سحب سيولة + تأكيد CISD - فريم ساعة - أي سحب ==================
+def _scisd_day(ts):
+    """يوم التداول للشمعة (الجلسة الليلية من 8 بالليل تنحسب لليوم اللي بعدها)."""
+    return (pd.Timestamp(ts) + pd.Timedelta(hours=4)).date()
+
+
+def scisd_levels(daily, today, side):
+    """[(الاسم، السعر)] للجهة: الشمعة اليومية السابقة + الأسبوع السابق + دعم/مقاومة يومي ما انكسر بإغلاق يومي."""
+    d = daily[[x < today for x in daily.index]]
+    if d.empty:
+        return []
+    low, col = side == "low", "Low" if side == "low" else "High"
+    v, c, idx = d[col].tolist(), d["Close"].tolist(), list(d.index)
+    out = [(f"{'قاع' if low else 'قمة'} الشمعة اليومية السابقة ({idx[-1]:%m-%d})", v[-1])]
+    if SCISD_WEEKLY:
+        wk0 = today - timedelta(days=today.weekday())
+        pw = [x for x, day in zip(v, idx) if wk0 - timedelta(days=7) <= day < wk0]
+        if pw:
+            out.append((f"{'قاع' if low else 'قمة'} الأسبوع السابق", min(pw) if low else max(pw)))
+    if SCISD_DAILY_SR:
+        for j in range(2, len(d) - 2):
+            around = v[j - 2:j] + v[j + 1:j + 3]
+            if (v[j] <= min(around) and min(c[j + 1:]) >= v[j]) if low else \
+                    (v[j] >= max(around) and max(c[j + 1:]) <= v[j]):
+                out.append((f"{'دعم' if low else 'مقاومة'} يومي ({idx[j]:%m-%d})", v[j]))
+    res = []
+    for name, px in out:                                 # نفس السعر باسمين = يكفي الأول
+        if all(abs(px - q) >= 0.01 for _, q in res):
+            res.append((name, float(px)))
+    return res
+
+
+def scisd_find(c, c15, daily, side):
+    """آخر شمعة ساعة مقفلة هي أول تأكيد CISD بعد سحب؟ يرجع التفاصيل (وكل المستويات اللي انسحبت) أو None."""
+    n = len(c)
+    if n < 3:
+        return None
+    hi = side == "high"
+    O, H, L, C = (c[x].astype(float).tolist() for x in OHLC)
+    k = n - 1
+    toward = (lambda j: C[j] > O[j]) if hi else (lambda j: C[j] < O[j])
+    beyond = (lambda x, lvl: x > lvl) if hi else (lambda x, lvl: x < lvl)
+    lv_cache, found = {}, {}
+    for si in range(max(1, k - SCISD_MAX_BARS), k + 1):
+        # السلسلة اللي سحبت: تنتهي عند شمعة السحب أو اللي قبلها
+        f = si if toward(si) else (si - 1 if toward(si - 1) else None)
+        if f is None:
+            ref, rt = (L[si] if hi else H[si]), si
+        else:
+            end_f = f
+            while f > 0 and toward(f - 1) and end_f - f + 1 < SWOB_CISD_MAX_BARS:
+                f -= 1
+            ref, rt = O[f], f
+        broke = (lambda j: C[j] < ref) if hi else (lambda j: C[j] > ref)
+        if not broke(k) or any(broke(j) for j in range(si, k)):
+            continue                                     # ما تأكد، أو تأكد قبل
+        day = _scisd_day(c.index[si])
+        if day not in lv_cache:
+            lv_cache[day] = scisd_levels(daily, day, side)
+        for name, lvl in lv_cache[day]:
+            if not beyond(H[si] if hi else L[si], lvl) or beyond(C[si], lvl):
+                continue                                 # ما سحب، أو قفل برا
+            if beyond(O[si], lvl) and beyond(O[si - 1], lvl):
+                continue                                 # السعر كان برا المستوى أصلاً = كسر مو سحب
+            if any(beyond(C[j], lvl) for j in range(si + 1, k + 1)):
+                continue                                 # قفل برا بعد السحب = هالسحب انلغى
+            found.setdefault((ref, rt), {}).setdefault(name, (lvl, si))
+    if not found:
+        return None
+    (ref, rt), lvls = max(found.items(), key=lambda x: x[0][1])      # أحدث سلسلة
+    s0 = min(si for _, si in lvls.values())
+    ext = max(H[s0:k + 1]) if hi else min(L[s0:k + 1])
+    xi = (H if hi else L).index(ext, s0)
+    seg = c15[(c15.index >= c.index[s0]) & (c15.index < c["end"].iloc[k])]
+    fvg = swob_fvg(seg, 0, len(seg) - 1, side) if len(seg) >= 3 else None
+    if SCISD_REQUIRE_FVG and not fvg:
+        return None
+    return {"side": side, "levels": sorted(((nm, px) for nm, (px, _) in lvls.items()), key=lambda x: abs(x[1] - ext)),
+            "ref": ref, "ref_t": c.index[rt], "has_run": rt != s0 or toward(s0), "ext": ext,
+            "sweep_t": c.index[xi], "t": c.index[k], "end": c["end"].iloc[k], "close": C[k],
+            "leg": L[k] if hi else H[k], "fvg": fvg}
+
+
+def scisd_next_session(now):
+    """يوم التداول اللي بعد يوم التداول الحالي."""
+    d = _scisd_day(now)
+    while not em_is_session(d):                          # ويكند / عطلة: اليوم الحالي = أول يوم تداول
+        d += timedelta(days=1)
+    d += timedelta(days=1)
+    while not em_is_session(d):
+        d += timedelta(days=1)
+    return d
+
+
+def scisd_pick_option(rows, spot, put, last_px):
+    """أقرب انتهاء من اليوم التالي، والسترايك بين الهدف الأخير والسعر: الأقرب للهدف أول.
+    البوت: أول سترايك فوق الدعم | الكول: أول سترايك تحت المقاومة. لو الفرق كبير ياخذ السترايك اللي بعده."""
+    if not rows:
+        return None
+    exp = min(x[0] for x in rows)
+    ok = [x for x in rows if x[0] == exp and ((last_px < x[1] <= spot) if put else (spot <= x[1] < last_px))
+          and x[3] and x[4] and 0 <= (x[4] - x[3]) * 100 < SCISD_OPT_MAX_SPREAD_USD - 1e-6]
+    return min(ok, key=lambda x: abs(x[1] - last_px)) if ok else None
+
+
+def scisd_unusual(t, chains, spot, now):
+    """سترايكات حجمها غير اعتيادي: [(نوع، العقد، الحجم، المفتوحة، كم ضعف الوسيط)]، الأكبر أول."""
+    day, m = now.date(), now.hour * 60 + now.minute
+    if not em_is_session(day) or not 9 * 60 + 30 <= m < 20 * 60:     # الحجم حق جلسة اليوم بس
+        return []
+    out = []
+    for kind, rows in chains:
+        near = [x for x in rows if abs(x[1] / spot - 1) * 100 <= SCISD_UOA_NEAR_PCT and (x[8] or 0) > 0
+                and _OPT_BAR_DAY.get(x[5], day) == day]
+        for exp in {x[0] for x in near}:
+            grp = [x for x in near if x[0] == exp]
+            if len(grp) < 5:
+                continue
+            med = sorted(x[8] for x in grp)[len(grp) // 2]
+            for x in grp:
+                if x[8] >= SCISD_UOA_MIN_VOL and x[8] >= med * SCISD_UOA_X_MEDIAN:
+                    out.append((kind, x, int(x[8]), x[8] / med))
+    res = []
+    for kind, x, vol, times in sorted(out, key=lambda y: -y[2])[:10]:
+        oi = int(_opt_open_interest(t, x) or 0)
+        if oi and vol < oi * SCISD_UOA_X_OI:
+            continue
+        res.append((kind, x, vol, oi, times))
+        if len(res) >= SCISD_UOA_MAX:
+            break
+    return res
+
+
+def _scisd_opt_lines(t, put, c, oi, want, now):
+    kind = "بوت" if put else "كول"
+    if not c:
+        return [f"📄 العقد: ما لقيت {kind} في حدود {SWOB_NEAR_MOVE_PCT:g}% من السعر بفرق أقل من {SCISD_OPT_MAX_SPREAD_USD:g}$"]
+    exp, k, delta, bid, ask, sym, iv = c[:7]
+    L = [f"📄 عقد مقترح: {t} {kind} {k:g} — انتهاء {exp:%Y-%m-%d}"
+         + (" (اليوم التالي)" if exp == want else " (أقرب انتهاء، ما فيه عقد لليوم التالي)"),
+         f"العرض {bid:.2f} / الطلب {ask:.2f} | الفرق {(ask - bid) * 100:.0f}$ | العقد كامل {(bid + ask) * 50:,.0f}$",
+         f"الحجم: {int(c[8] or 0):,} | المفتوحة: {int(oi or 0):,}" + (f" | الدلتا: {delta:.2f}" if delta is not None else "")]
+    m = now.hour * 60 + now.minute
+    if not em_is_session(now.date()) or not 9 * 60 + 30 <= m < 16 * 60:
+        L.append("⏰ سوق العقود مسكر الحين، والأسعار من آخر جلسة")
+    return L
+
+
+def _scisd_uoa_lines(uoa):
+    L = []
+    for kind, x, vol, oi, times in uoa:
+        L += [f"⚡ حركة غير اعتيادية في السترايك {x[1]:g} {kind} — انتهاء {x[0]:%m-%d}",
+              f"   الحجم {vol:,} ({times:.0f} ضعف السترايكات القريبة)"
+              + (f" | المفتوحة {oi:,} ({vol / oi:.1f}x)" if oi else "")]
+    return ([""] + L) if L else []
+
+
+def scisd_message(t, r, targets, opt_lines, note="", live=""):
+    put = r["side"] == "high"
+    kind, px, ext = ("بوت" if put else "كول"), r["close"], r["ext"]
+    tz = lambda x: pd.Timestamp(x).tz_convert(LOCAL_TZ)
+    src = (f"افتتاح أول شمعة {'خضراء' if put else 'حمراء'} بالسلسلة" if r["has_run"]
+           else f"{'قاع' if put else 'قمة'} شمعة المستوى")
+    L = [f"{'🔴' if put else '🟢'} {kind} — تأكيد CISD عند {'المقاومة' if put else 'الدعم'} — فريم ساعة",
+         f"السهم: ${t}", *([live] if live else [])]
+    L += [f"📍 {name}: {lvl:.2f}" for name, lvl in r["levels"][:3]]
+    L += [f"✅ CISD: شمعة ساعة قفلت {px:.2f} {'تحت' if put else 'فوق'} {r['ref']:.2f} "
+          f"({src}) — {tz(r['end']):%m-%d %H:%M}"]
+    if r["fvg"]:
+        L.append(f"🟪 فير فاليو قاب 15 دقيقة: {r['fvg'][0]:.2f} - {r['fvg'][1]:.2f}")
+    L += [f"📐 50% من الحركة: {(ext + r['leg']) / 2:.2f}",
+          f"🛑 الوقف: {ext:.2f}  ({(ext / px - 1) * 100:+.2f}%)"]
+    L += swob_target_lines(targets, px, r["levels"][0][1], put, abs(px - ext))
+    if note:
+        L.append(note)
+    L += ["(الأوقات بتوقيتك)", ""] + opt_lines
+    L += ["", WKOPT_CHECK_LINE, "", "⚠️ محتوى تعليمي — تداول وهمي، ليست توصية للشراء."]
+    return "\n".join(L)
+
+
+def scisd_check(t, df, now, sent):
+    """(26) سهم واحد (df = شموع 15 دقيقة نيويورك). يرجع عدد التنبيهات."""
+    ov = sweep_ov()
+    c = only_closed(to_frame(df, 60, overnight=ov), df.index.max(), now)
+    c15 = only_closed(to_frame(df, 15, overnight=ov), df.index.max(), now)
+    if c.empty or (now - pd.Timestamp(c["end"].iloc[-1])).total_seconds() / 60 > SCISD_MAX_ALERT_DELAY_MIN:
+        return 0
+    g = swob_level_bars(df)
+    g = g[g.index.weekday < 5].groupby(lambda x: x.date())
+    daily = pd.DataFrame({"High": g["High"].max(), "Low": g["Low"].min(), "Close": g["Close"].last()}).astype(float)
+    hits = 0
+    for side, on in (("low", SCISD_LOW), ("high", SCISD_HIGH)):
+        key = f"{t}-scisd-{side}-{c.index[-1]:%Y%m%d%H}"  # تنبيه واحد لكل شمعة تأكيد
+        if not on or key in sent:
+            continue
+        r = scisd_find(c, c15, daily, side)
+        if not r:
+            continue
+        pw_lv = prev_week_ext_levels(df, _week_start(now))
+        note = ("⚠️ عكس الاتجاه الأسبوعي" if weekly_blocks(t, side, now, sent, r["ext"], pw_lv) else "")
+        info = {}
+        targets = swob_targets_6h(df, side, r["close"], sweep_day_start(pd.Timestamp(r["t"])), pw_lv,
+                                  r["levels"][0][1], now, info)
+        if not targets:
+            sent.add(key)
+            log(f"سحب + CISD: {t}: {'بوت' if side == 'high' else 'كول'} تأكد بس ما فيه أهداف بالشروط - ما ينرسل")
+            continue
+        put, px, want = side == "high", r["close"], scisd_next_session(now)
+        opt, oi, uoa = None, 0, []
+        try:
+            rows = _pdr1h_option_rows(t, put, px, want, want + timedelta(days=SCISD_OPT_MAX_DAYS))
+            opt = scisd_pick_option(rows, px, put, swob_strike_limit(px, put, info["support"][1]))
+            if opt:
+                oi = _opt_open_interest(t, opt) or 0
+            if SCISD_UOA:
+                other = _pdr1h_option_rows(t, not put, px, want, want + timedelta(days=SCISD_OPT_MAX_DAYS))
+                uoa = scisd_unusual(t, [("بوت" if put else "كول", rows), ("كول" if put else "بوت", other)], px, now)
+        except Exception as ex:
+            log(f"سحب + CISD: {t}: العقد: {ex}")
+        sent.add(key)
+        _append_line(GAP_SENT_FILE, key)
+        send_telegram(swob_with_gamma(scisd_message(
+            t, r, targets, _scisd_opt_lines(t, put, opt, oi, want, now) + _scisd_uoa_lines(uoa), note,
+            live=live_price_line(t, df, px)), t, r["close"]), kind="sweep", sym=t)
+        hits += 1
+    return hits
+
+
+def scisd_self_test():
+    """python gap_scanner.py --scisdtest — يجرب (26) بدون نت، على حركة مثل AVGO يوم 29 ديسمبر 2026."""
+    global swob_with_gamma, send_telegram, swob_pick_option, sweep_ov, _append_line, _pdr1h_option_rows, _opt_open_interest
+    ny = ZoneInfo(NY)
+    T = lambda x: pd.Timestamp(x, tz=ny)
+    idx = pd.date_range("2026-12-21 04:00", "2026-12-28 19:45", freq="15min", tz=ny)
+    idx = idx[(idx.hour >= 4) & (idx.hour < 20) & (idx.day_of_week < 5) & (idx.day != 25)]
+    base = pd.DataFrame({"Open": 398.0, "High": 398.3, "Low": 397.7, "Close": 398.0}, index=idx)
+    base.loc[T("2026-12-22 11:00"), "High"] = 420.0       # الأسبوع السابق بعيد
+    base.loc[T("2026-12-22 12:00"), "Low"] = 370.0
+    base.loc[T("2026-12-28 15:30"), "High"] = 404.65      # الشمعة اليومية السابقة
+    base.loc[T("2026-12-28 10:00"), "Low"] = 393.60
+    # شموع ساعة (افتتاح، أعلى، أقل، إغلاق) - الأوقات نيويورك، قراءة تقريبية من الشارت
+    avgo = {"28 20": (404.4, 404.5, 402.9, 404.1), "28 21": (404.4, 406.4, 404.4, 405.7),
+            "28 22": (405.4, 405.4, 404.6, 404.9), "28 23": (405.1, 406.0, 404.7, 405.5),
+            "29 00": (405.5, 405.8, 405.2, 405.2), "29 01": (405.3, 406.2, 405.3, 405.5),
+            "29 03": (405.3, 406.2, 405.3, 405.8), "29 04": (405.7, 405.9, 402.4, 402.9),
+            "29 05": (403.0, 403.2, 401.8, 401.9), "29 06": (401.9, 401.9, 400.8, 400.8),
+            "29 07": (401.07, 401.6, 400.3, 401.5), "29 08": (401.51, 402.3, 400.6, 401.6),
+            "29 09": (401.4, 405.35, 399.25, 403.75), "29 10": (403.7, 405.65, 402.8, 403.5),
+            "29 11": (403.4, 404.0, 402.4, 403.0), "29 12": (402.9, 403.3, 400.7, 401.7),
+            "29 13": (401.6, 401.9, 398.3, 399.3), "29 14": (399.4, 399.8, 397.9, 398.4),
+            "29 15": (398.4, 399.5, 397.5, 398.1), "29 16": (398.0, 398.1, 397.5, 397.5)}
+
+    def bars(hours):
+        rows = {}
+        for key, (o, h, l, c) in hours.items():
+            pts = [o, o + (c - o) / 4, o + (c - o) / 2, o + (c - o) * 3 / 4, c]
+            t0 = T(f"2026-12-{key}:00")
+            for i in range(4):
+                a, b = pts[i], pts[i + 1]
+                rows[t0 + pd.Timedelta(minutes=15 * i)] = (a, h if i == 1 else max(a, b), l if i == 2 else min(a, b), b)
+        d = pd.DataFrame.from_dict(rows, orient="index", columns=OHLC)
+        return pd.concat([base, d]).sort_index()
+
+    flip = lambda d: pd.DataFrame({"Open": 800 - d["Open"], "High": 800 - d["Low"],
+                                   "Low": 800 - d["High"], "Close": 800 - d["Close"]})
+    got = []
+    saved = (swob_with_gamma, send_telegram, swob_pick_option, sweep_ov, _append_line, _pdr1h_option_rows, _opt_open_interest)
+    swob_with_gamma, send_telegram = (lambda m, t, s: m), (lambda m, **k: got.append(m))
+    swob_pick_option, sweep_ov, _append_line = (lambda *a: None), (lambda: True), (lambda *a: None)
+
+    e1, e2, wide = datetime(2026, 12, 30).date(), datetime(2027, 1, 4).date(), set()
+
+    def chain(t, put, spot, d1, d2):                     # سلسلة وهمية: كل 2.5$
+        assert d1 == e1, d1
+        out = []
+        for e in (e1, e2):
+            for i in range(-12, 13):
+                k = round(spot / 2.5) * 2.5 + 2.5 * i
+                sp = 0.30 if k in wide else 0.10
+                vol = 9000 if (put and e == e1 and k == 390.0) else 300
+                out.append((e, k, -0.3 if put else 0.3, 1.50, 1.50 + sp, f"{t}{e}{put}{k}", 0.4, None, vol, "TEST"))
+        return out
+    _pdr1h_option_rows, _opt_open_interest = chain, (lambda t, x: 2000)
+
+    def day(d, fn=None):
+        """يمشي ساعة ساعة مثل البوت (فحصين لكل ساعة)، ويرجع أوقات التنبيهات."""
+        got.clear()
+        sent, at = set(), []
+        for h in pd.date_range(T("2026-12-28 21:00"), T("2026-12-29 17:00"), freq="h"):
+            for m in (2, 7):
+                if (fn or scisd_check)("AVGO", d[d.index < h], h + pd.Timedelta(minutes=m), sent):
+                    at.append(f"{h:%H:%M}+{m}")
+        return at
+    try:
+        base.loc[T("2026-12-28 16:00"), "Low"] = 396.40   # قاع شمعة 6 ساعات (2 - 8 مساءً نيويورك)
+        base.loc[T("2026-12-24 10:00"), "Low"] = 393.0    # عشان 396.40 ما تنحسب سحب لقاع 24 ديسمبر
+        real = bars(avgo)
+        assert day(real, swob_check) == [], got
+        print("✅ القسم القديم (24): ما نبه على AVGO (نفس اللي صار)")
+        at = day(real)
+        assert at == ["14:00+2"], at
+        assert "سعر السهم الآن: 399.30$" in got[0] and "404.65" in got[0] and "401.07" in got[0] and "405.65" in got[0], got[0]
+        assert "سحب" not in got[0] and "كسر" not in got[0], got[0]
+        print("✅ القسم الجديد (26): السحب الثاني + إغلاق ساعة 399.30 تحت 401.07 = تنبيه بوت واحد 10:02 مساءً الرياض\n" + got[0] + "\n")
+        assert "شمعة 6 ساعات" in got[0] and "396.40" in got[0] and "الهدف الأخير: دعم يومي (قاع 12-28) 393.60" in got[0], got[0]
+        print("✅ الأهداف: قاع شمعة 6 ساعات 396.40 ثم الدعم 393.60 (الفرق 11.05$)")
+        assert "AVGO بوت 395 — انتهاء 2026-12-30 (اليوم التالي)" in got[0] and "الفرق 10$" in got[0], got[0]
+        assert "حركة غير اعتيادية في السترايك 390 بوت" in got[0] and got[0].count("⚡") == 1, got[0]
+        print("✅ العقد: بوت 395 (أول سترايك فوق الدعم 393.60) انتهاء اليوم التالي + حركة غير اعتيادية في 390")
+        wide.add(395.0)
+        day(real)
+        assert "بوت 397.5" in got[0], got[0]
+        print("✅ الفرق بعقد 395 صار 30$ ← ياخذ السترايك اللي بعده 397.5")
+        wide.clear()
+        near = real.copy()
+        near.loc[near["Low"] < 394.70, "Low"] = 394.70    # كل الدعوم أقرب من 10$
+        assert day(near) == [], got
+        print("✅ الفرق بين المقاومة والدعم 9.95$ (أقل من 10$) = ما فيه تنبيه")
+        at = day(flip(real))
+        assert at == ["14:00+2"] and "كول 405 " in got[0] and "395.35" in got[0], (at, got)
+        print("✅ نفس الحركة مقلوبة (سحب قاع الشمعة اليومية) = تنبيه كول واحد")
+        x = dict(avgo); x["29 11"] = (403.4, 405.6, 403.0, 405.2)
+        x.update({"29 12": (405.2, 405.3, 402.0, 402.5), "29 13": (402.5, 402.6, 401.5, 401.8),
+                  "29 14": (401.8, 402.0, 401.3, 401.6), "29 15": (401.6, 401.9, 401.2, 401.5),
+                  "29 16": (401.5, 401.6, 401.2, 401.4)})
+        assert "14:00+2" not in day(bars(x))
+        print("✅ إغلاق ساعة فوق القمة بعد السحب = هالسحب انلغى")
+        y = {k: v for k, v in avgo.items() if k < "29 09"}
+        assert day(bars(y)) == [], got
+        print("✅ السعر كان مقفل فوق المستوى ساعات ثم نزل تحته = كسر مو سحب، ما فيه تنبيه")
+        z = dict(avgo); z["29 13"] = (401.6, 401.9, 401.1, 401.2); z["29 14"] = z["29 15"] = z["29 16"] = (401.2, 401.5, 401.1, 401.3)
+        assert day(bars(z)) == [], got
+        print("✅ سحب بدون تأكيد CISD = ما فيه تنبيه")
+        assert scisd_next_session(T("2026-12-31 14:02")) == datetime(2027, 1, 4).date()
+        print("✅ اليوم التالي يتخطى العطلة والويكند (31 ديسمبر ← 4 يناير)")
+        print("SCISD TEST OK")
+    finally:
+        (swob_with_gamma, send_telegram, swob_pick_option, sweep_ov, _append_line,
+         _pdr1h_option_rows, _opt_open_interest) = saved
+
+
 def scan_swob(symbols, sent):
     """(24) يفحص كل الأسهم: شموع 15 دقيقة آخر 15 يوم (بري + ماركت + أفتر) + الليلي من ألباكا."""
     now = pd.Timestamp.now(tz=NY)
     ov = sweep_ov()
     night = load_night(symbols, now) if ov else {}
-    hits = 0
+    hits = sc_hits = 0
     for t, df in download_batches(symbols, 100, period="15d", interval=f"{GAP_BASE_MIN}m", prepost=True):
         try:
             df = to_ny(df)[OHLC]
@@ -7147,12 +8213,379 @@ def scan_swob(symbols, sent):
             if n_ is not None and not n_.empty:
                 df = pd.concat([df, n_])
                 df = df[~df.index.duplicated(keep="first")].sort_index()
-            hits += swob_check(t, df, now, sent)
+            if ENABLE_SCISD and t in SCISD_SYMBOLS:      # (26) نفس البيانات، بدون تحميل ثاني
+                try:
+                    sc_hits += scisd_check(t, df, now, sent)
+                except Exception as e:
+                    log(f"سحب + CISD: {t}: خطأ - {e}")
+            if ENABLE_SWOB and t in SWOB_SYMBOLS:
+                hits += swob_check(t, df, now, sent)
         except Exception as e:
             log(f"سحب أمس + كسر ساعة + أوردر بلوك: {t}: خطأ - {e}")
-    log(f"سحب أمس + كسر ساعة + أوردر بلوك: فحصت {len(symbols)} سهم - {hits} تنبيه")
+    if ENABLE_SCISD:
+        log(f"سحب + تأكيد CISD (ساعة): فحصت {sum(x in SCISD_SYMBOLS for x in symbols)} رمز - {sc_hits} تنبيه")
+    log(f"سحب أمس + كسر ساعة + أوردر بلوك: فحصت {sum(x in SWOB_SYMBOLS for x in symbols)} سهم - {hits} تنبيه")
     return hits
 
+
+
+# ================== (28) نطاق الأسهم اليومي + أفضل العقود داخل النطاق ==================
+#   النطاق = الإغلاق ± الإغلاق × IV ÷ جذر 252 (IV: أقرب سترايك للسعر، أقرب انتهاء لـ RNG_IV_DAYS يوم)
+ENABLE_RNG = True                # True = شغال | False = مطفي
+RNG_SYMBOLS = ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "MU", "AVGO", "LLY", "CRM", "CRWD",
+               "ANT", "QQQ", "SPY"]
+RNG_AFTER_NY = (16, 30)          # وقت الإرسال بعد الإغلاق (12:30 بالليل الرياض، بالصيف 11:30)
+RNG_IV_DAYS = 30
+RNG_MAX_DAYS = 10                # أبعد انتهاء للعقود المقترحة (يوم بعد الجلسة الجاية)
+RNG_MAX_COST = 400.0             # سعر العقد كامل (الأسك × 100) وأقل
+RNG_MAX_SPREAD_USD = 20.0        # فرق العرض والطلب للعقد كامل أقل من كذا
+RNG_MIN_VOLUME = 500             # حجم آخر جلسة فوق
+RNG_MIN_OI = 1000                # العقود المفتوحة فوق
+RNG_RETRY_MIN = 10               # كم دقيقة بين المحاولات لو البيانات ناقصة
+RNG_TRIES = 3                    # بعد كذا محاولة يرسل الموجود
+RNG_FEED = "opra"
+RNG_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_daily.txt")
+_RNG_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
+_rng_running = threading.Event()
+_rng = {"done": None, "last": 0.0, "day": None, "tries": 0}
+
+
+def rng_target(now):
+    """الجلسة الجاية اللي وقت نطاقها الحين (من RNG_AFTER_NY بعد الإغلاق لين الافتتاح)، أو None."""
+    day, hm = now.date(), (now.hour, now.minute)
+    if em_is_session(day):
+        if hm < (9, 30):
+            return day
+        if hm < RNG_AFTER_NY:
+            return None
+    day += timedelta(days=1)
+    while not em_is_session(day):
+        day += timedelta(days=1)
+    return day
+
+
+def rng_snapshots(sym, d1, d2, lo, hi):
+    """كل عقود ألباكا بين التاريخين والسترايكين: {رمز العقد: السناب شوت}."""
+    out, token = {}, None
+    for _ in range(40):
+        p = {"feed": RNG_FEED, "limit": 1000, "expiration_date_gte": d1.isoformat(),
+             "expiration_date_lte": d2.isoformat(), "strike_price_gte": round(lo, 2), "strike_price_lte": round(hi, 2)}
+        if token:
+            p["page_token"] = token
+        _alpaca_wait()
+        js = _alpaca_data_get(f"/v1beta1/options/snapshots/{sym}", p)
+        out.update(js.get("snapshots") or {})
+        token = js.get("next_page_token")
+        if not token:
+            break
+    return out
+
+
+def rng_oi(t, d1, d2, lo, hi, exps):
+    """{رمز العقد: العقود المفتوحة} من ألباكا، ولو ما جات من ياهو."""
+    for base in _FLOW_TRADING_URLS:
+        try:
+            out, token = {}, None
+            for _ in range(20):
+                p = {"underlying_symbols": t, "status": "active", "limit": 10000,
+                     "expiration_date_gte": d1.isoformat(), "expiration_date_lte": d2.isoformat(),
+                     "strike_price_gte": round(lo, 2), "strike_price_lte": round(hi, 2)}
+                if token:
+                    p["page_token"] = token
+                _alpaca_wait()
+                r = requests.get(base.rstrip("/") + "/v2/options/contracts", params=p, timeout=20,
+                                 headers={"APCA-API-KEY-ID": ALPACA_KEY, "APCA-API-SECRET-KEY": ALPACA_SECRET})
+                r.raise_for_status()
+                js = r.json()
+                for c in js.get("option_contracts") or []:
+                    out[c["symbol"]] = int(float(c.get("open_interest") or 0))
+                token = js.get("next_page_token")
+                if not token:
+                    break
+            if any(out.values()):
+                return out
+        except Exception as e:
+            log(f"نطاق الأسهم: {t}: العقود المفتوحة من ألباكا: {type(e).__name__}")
+    import yfinance as yf
+    out = {}
+    for e in exps:
+        with _YF_LOCK:
+            ch = yf.Ticker(t).option_chain(e.isoformat())
+        for df in (ch.calls, ch.puts):
+            for x in df.itertuples():
+                out[x.contractSymbol] = 0 if pd.isna(x.openInterest) else int(x.openInterest)
+    return out
+
+
+def _rng_iv_price(price, spot, k, years, put):
+    """IV من سعر العقد (لو ألباكا ما حسبتها)."""
+    lo, hi = 0.011, 5.0
+    if not price or not (_bs_price(spot, k, years, lo, put) < price < _bs_price(spot, k, years, hi, put)):
+        return 0.0
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if _bs_price(spot, k, years, mid, put) < price:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def rng_atm_iv(rows, spot):
+    """rows = [(سترايك، كول؟، IV)] لانتهاء واحد. متوسط IV الكول والبوت لأقرب سترايك فيه الاثنين، أو None."""
+    by = {}
+    for k, call, iv in rows:
+        if iv and 0.03 < iv < 5:
+            by.setdefault(float(k), {})[bool(call)] = float(iv)
+    both = [k for k, v in by.items() if len(v) == 2]
+    if not both:
+        return None
+    k = min(both, key=lambda z: abs(z - spot))
+    return sum(by[k].values()) / 2 if abs(k / spot - 1) <= 0.05 else None
+
+
+def rng_iv(t, spot, today):
+    """IV السنوي للسهم من ألباكا ثم ياهو، أو None."""
+    near = lambda days: min(days, key=lambda e: abs((e - today).days - RNG_IV_DAYS))
+    try:
+        snaps = rng_snapshots(t, today + timedelta(days=RNG_IV_DAYS - 14), today + timedelta(days=RNG_IV_DAYS + 21),
+                              spot * 0.95, spot * 1.05)
+        items = [(m, sn) for m, sn in ((_flow_parse(c), sn) for c, sn in snaps.items()) if m]
+        if items:
+            e, rows = near({m[1] for m, _ in items}), []
+            for (_, ex, call, k), sn in items:
+                if ex == e:
+                    q = sn.get("latestQuote") or {}
+                    b, a = float(q.get("bp") or 0), float(q.get("ap") or 0)
+                    iv = float(sn.get("impliedVolatility") or 0) or _rng_iv_price(
+                        (a + b) / 2 if 0 < b <= a else 0, spot, k, _opt_years(e), not call)
+                    rows.append((k, call, iv))
+            iv = rng_atm_iv(rows, spot)
+            if iv:
+                return iv
+    except Exception as ex:
+        log(f"نطاق الأسهم: {t}: IV من ألباكا: {type(ex).__name__}: {ex}")
+    try:
+        import yfinance as yf
+        with _YF_LOCK:
+            tk = yf.Ticker(t)
+            days = [pd.Timestamp(e).date() for e in (tk.options or [])]
+            ch = tk.option_chain(near(days).isoformat()) if days else None
+        if ch is not None:
+            return rng_atm_iv([(x.strike, c, float(x.impliedVolatility or 0))
+                               for c, df in ((True, ch.calls), (False, ch.puts)) for x in df.itertuples()], spot)
+    except Exception as ex:
+        log(f"نطاق الأسهم: {t}: IV من ياهو: {type(ex).__name__}: {ex}")
+    return None
+
+
+def rng_rows(t, lo, hi, day, prev):
+    """العقود داخل النطاق اللي تنتهي بعد الجلسة الجاية (day): [dict]. prev = آخر جلسة (حجم التداول منها بس)."""
+    d1, d2 = day + timedelta(days=1), day + timedelta(days=RNG_MAX_DAYS)
+    snaps = rng_snapshots(t, d1, d2, lo, hi)
+    if not snaps:
+        raise RuntimeError("ألباكا ما رجّعت عقود")
+    items = [(c, _flow_parse(c), sn) for c, sn in snaps.items()]
+    oi = rng_oi(t, d1, d2, lo, hi, sorted({m[1] for _, m, _ in items if m}))
+    rows = []
+    for c, m, sn in items:
+        if not m:
+            continue
+        q, bar = sn.get("latestQuote") or {}, sn.get("dailyBar") or {}
+        rows.append({"exp": m[1], "call": bool(m[2]), "k": float(m[3]), "bid": float(q.get("bp") or 0),
+                     "ask": float(q.get("ap") or 0), "oi": int(oi.get(c) or 0),
+                     "vol": int(bar.get("v") or 0) if str(bar.get("t") or "")[:10] == str(prev) else 0,
+                     "delta": (sn.get("greeks") or {}).get("delta")})
+    return rows
+
+
+def _rng_be(r):
+    """نقطة التعادل عند الانتهاء."""
+    return r["k"] + r["ask"] if r["call"] else r["k"] - r["ask"]
+
+
+def rng_pick(rows, call, spot, lo, hi):
+    """أفضل عقد برا المال داخل النطاق بالشروط: تعادله داخل النطاق أول، ثم أقرب سترايك للسعر.
+    انتهاء آخر الأسبوع (الجمعة) أول، ثم من أقرب يوم. يرجع dict أو None."""
+    ok = [r for r in rows if r["call"] == call and ((spot < r["k"] <= hi) if call else (lo <= r["k"] < spot))
+          and 0 < r["bid"] <= r["ask"] and (r["ask"] - r["bid"]) * 100 < RNG_MAX_SPREAD_USD - 1e-6
+          and r["ask"] * 100 <= RNG_MAX_COST + 1e-6 and r["vol"] > RNG_MIN_VOLUME and r["oi"] > RNG_MIN_OI]
+    if not ok:
+        return None
+    days = sorted({r["exp"] for r in rows})
+    fri = days[0] + timedelta(days=4 - days[0].weekday())
+    week = [d for d in days if d <= fri]
+    for e in [week[-1]] + week[:-1]:
+        c = [r for r in ok if r["exp"] == e]
+        if c:
+            return min(c, key=lambda r: (not lo <= _rng_be(r) <= hi, abs(r["k"] - spot)))
+    return None
+
+
+def rng_block(t, close, lo, hi, call, put):
+    L = [f"${t} — إغلاق {close:,.2f}", f"📐 النطاق: 🟢 {lo:,.2f} ← 🔴 {hi:,.2f}"]
+    for name, r in (("📈 كول", call), ("📉 بوت", put)):
+        if not r:
+            L.append(f"{name}: ما فيه عقد داخل النطاق بالشروط")
+            continue
+        be = _rng_be(r)
+        L += [f"{name} {r['k']:g} — ينتهي {r['exp']:%Y-%m-%d}",
+              f"   السعر {r['ask']:.2f} ({r['ask'] * 100:,.0f}$) | الفرق {(r['ask'] - r['bid']) * 100:.0f}$"
+              + (f" | دلتا {float(r['delta']):.2f}" if r["delta"] is not None else ""),
+              f"   حجم {r['vol']:,} | مفتوحة {r['oi']:,} | التعادل {be:,.2f}" + ("" if lo <= be <= hi else " (برا النطاق ⚠️)")]
+    return "\n".join(L)
+
+
+def rng_collect(day, symbols):
+    """(الجلسة السابقة، {الرمز: نص السهم}، [اللي ناقصة بياناتهم])."""
+    prev, out, closes = em_prev_session(day), {}, {}
+    for t, df in download_batches(list(symbols), len(symbols), period="15d", interval="1d", prepost=False):
+        rows = df[[d.date() == prev for d in df.index]]
+        if len(rows) and float(rows["Close"].iloc[-1]) > 0:
+            closes[t] = float(rows["Close"].iloc[-1])
+    for t in symbols:
+        try:
+            c = closes.get(t)
+            iv = rng_iv(t, c, pd.Timestamp.now(tz=NY).date()) if c else None
+            if iv:
+                s1 = em_sigma(c, iv * 100)
+                rows = rng_rows(t, c - s1, c + s1, day, prev)
+                out[t] = rng_block(t, c, c - s1, c + s1, rng_pick(rows, True, c, c - s1, c + s1),
+                                   rng_pick(rows, False, c, c - s1, c + s1))
+        except Exception as e:
+            log(f"نطاق الأسهم: {t}: {type(e).__name__}: {e}")
+    return prev, out, [t for t in symbols if t not in out]
+
+
+def rng_messages(day, prev, blocks, miss):
+    """يقسم التقرير على رسايل (حد تيليجرام 4096 حرف)."""
+    size = lambda x: len(x.encode("utf-16-le")) // 2
+    parts, cur = [], []
+    for b in blocks.values():
+        if cur and size("\n\n".join(cur + [b])) > 3200:
+            parts.append(cur)
+            cur = []
+        cur.append(b)
+    parts.append(cur)
+    out = []
+    for i, part in enumerate(parts, 1):
+        head = (f"📐 نطاق الأسهم وأفضل العقود — جلسة {_RNG_DAYS[day.weekday()]} {day:%Y-%m-%d}"
+                + (f" ({i}/{len(parts)})" if len(parts) > 1 else ""))
+        tail = []
+        if i == len(parts):
+            if miss:
+                tail.append("ما جات بيانات: " + "، ".join(miss))
+            tail += [f"أسعار العقود من إغلاق {prev:%m-%d} وبتتغير مع الافتتاح. ⭐ أفضل دخول في السوق الرسمي، واحذر من البري.",
+                     "النطاق يقيس حجم الحركة، مو اتجاهها (احتمال نظري 68% يقفل داخله)."]
+        out.append("\n\n".join([head] + part + (["\n".join(tail)] if tail else [])))
+    return out
+
+
+def rng_maybe_start(now=None):
+    """مرة وحدة لكل جلسة، بعد الإغلاق اللي قبلها - بخيط لحاله."""
+    if not ENABLE_RNG or _rng_running.is_set() or not (ALPACA_KEY and ALPACA_SECRET):
+        return None
+    now = now or pd.Timestamp.now(tz=NY)
+    day = rng_target(now)
+    if day is None or _rng["done"] == str(day) or time.time() - _rng["last"] < RNG_RETRY_MIN * 60:
+        return None
+    try:
+        with open(RNG_STATE, encoding="utf-8") as f:
+            if f.read().strip() == str(day):
+                return None
+    except FileNotFoundError:
+        pass
+    _rng["tries"] = _rng["tries"] + 1 if _rng["day"] == str(day) else 1
+    _rng.update(last=time.time(), day=str(day))
+    _rng_running.set()
+
+    def run():
+        try:
+            prev, blocks, miss = rng_collect(day, RNG_SYMBOLS)
+            if not blocks or (miss and _rng["tries"] < RNG_TRIES):
+                log(f"نطاق الأسهم: ناقص {'، '.join(miss)}، أعيد بعد {RNG_RETRY_MIN} دقايق")
+                return
+            _rng["done"] = str(day)                      # يتسجل قبل الإرسال عشان ما يتكرر
+            try:
+                with open(RNG_STATE, "w", encoding="utf-8") as f:
+                    f.write(str(day))
+            except Exception as e:
+                log(f"نطاق الأسهم: ما قدرت أحفظ اليوم: {e}")
+            for m in rng_messages(day, prev, blocks, miss):
+                send_telegram(m, kind="rng")
+                time.sleep(1)
+        except Exception as e:
+            log(f"نطاق الأسهم: خطأ - {e}")
+        finally:
+            _rng["last"] = time.time()
+            _rng_running.clear()
+
+    th = threading.Thread(target=run, daemon=True, name="rng")
+    th.start()
+    return th
+
+
+def rng_self_test():
+    """python gap_scanner.py --rngtest — يجرب الاختيار والرسايل والموعد بدون نت."""
+    global rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET
+    import tempfile
+    saved = (rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET)
+    st, got, bad = dict(_rng), [], {"ANT"}
+
+    def snap(e, c, k, ask, vol=900, spread=0.1, day="2026-12-31"):
+        return f"{e}{c}{int(k * 1000):08d}", {"latestQuote": {"bp": ask - spread, "ap": ask}, "impliedVolatility": 0.4,
+                                              "greeks": {"delta": .3 if c == "C" else -.3},
+                                              "dailyBar": {"t": day + "T05:00:00Z", "v": vol}}
+    nv = [snap("270108", "C", 201, 5.0), snap("270108", "C", 202, 3.5), snap("270108", "C", 203, 1.5),
+          snap("270106", "C", 201, 1.0), snap("270108", "P", 199, 2.0, vol=100), snap("270108", "P", 198, 2.0, spread=.3),
+          snap("270108", "P", 197, 2.0, day="2026-12-30"), snap("270108", "P", 196, 3.0)]
+    mu = [snap("270108", "C", 202, 9.0), snap("270106", "C", 203, 1.9), snap("270108", "P", 198, 9.0)]
+    d = lambda x: pd.Timestamp(x).date()
+    T = lambda x: pd.Timestamp(x, tz=NY)
+    assert rng_target(T("2026-12-31 16:29")) is None and rng_target(T("2027-01-04 09:30")) is None
+    assert rng_target(T("2026-12-31 16:30")) == rng_target(T("2027-01-02 12:00")) == rng_target(T("2027-01-04 09:29")) == d("2027-01-04")
+    with tempfile.TemporaryDirectory() as tmp:
+        try:
+            ALPACA_KEY = ALPACA_SECRET = "x"
+            RNG_STATE = os.path.join(tmp, "x")
+            _rng.update(done=None, last=0.0, day=None, tries=0)
+
+            def rng_snapshots(t, d1, d2, lo, hi):
+                if t in bad:
+                    return {}
+                if (d2 - d1).days > 20:                  # سلسلة الـ IV
+                    return {t + c: v for c, v in (snap("270129", "C", 200, 9), snap("270129", "P", 200, 9))}
+                assert d1 == d("2027-01-05")
+                return {t + c: v for c, v in (mu if t == "MU" else nv)}
+            rng_oi = lambda t, *a: {t + c: 5000 for c, _ in nv + mu}
+
+            def download_batches(ts, n, **k):
+                for t in ts:
+                    yield t, pd.DataFrame({"Close": [200.0]}, index=[T("2026-12-31")])
+            send_telegram = lambda m, **k: got.append(m)
+
+            def at(x):
+                got.clear()
+                _rng["last"] = 0.0
+                th = rng_maybe_start(T(x))
+                if th:
+                    th.join()
+                return len(got)
+            assert at("2026-12-31 16:31") == 0 and at("2026-12-31 16:41") == 0           # ANT ناقص: يعيد
+            n = at("2026-12-31 16:51")
+            assert n == 2 and all(len(m.encode("utf-16-le")) // 2 < 3900 for m in got), (n, [len(m) for m in got])
+            allm = "\n\n".join(got)
+            b = {x.split(" ")[0]: x for x in allm.split("\n\n") if x.startswith("$")}
+            assert len(b) == 14 and "ما جات بيانات: ANT" in allm
+            assert "194.96 ← 🔴 205.04" in b["$NVDA"] and "كول 203 — ينتهي 2027-01-08" in b["$NVDA"], b["$NVDA"]   # تعادل 202 برا
+            assert "بوت 196" in b["$NVDA"] and "التعادل 193.00 (برا النطاق" in b["$NVDA"]
+            assert "كول 203 — ينتهي 2027-01-06" in b["$MU"] and "بوت: ما فيه عقد" in b["$MU"]
+            print(got[0].split("\n\n")[0] + "\n\n" + b["$NVDA"] + "\n\n" + b["$MU"] + "\n\n" + got[1].split("\n\n")[-1])
+            assert at("2026-12-31 20:00") == 0
+            print("RANGE TEST OK")
+        finally:
+            rng_snapshots, rng_oi, download_batches, send_telegram, RNG_STATE, ALPACA_KEY, ALPACA_SECRET = saved
+            _rng.update(st)
 
 
 def main():
@@ -7164,6 +8597,9 @@ def main():
         return
     if "--swobtest" in sys.argv:
         swob_self_test()
+        return
+    if "--scisdtest" in sys.argv:
+        scisd_self_test()
         return
     if "--swob1htest" in sys.argv:
         swob1h_self_test()
@@ -7259,6 +8695,22 @@ def main():
                 print(dswp_message(t, s, r) + "\n")
             print(f"{day}: {len(hits)} سحب من {ready} سهم")
         return
+    if "--rngtest" in sys.argv:
+        rng_self_test()
+        return
+    if "--rngnow" in sys.argv:    # على بيانات حقيقية: python gap_scanner.py --rngnow [--send] [NVDA ...]
+        _load_chats()
+        now_ = pd.Timestamp.now(tz=NY)
+        day = rng_target(now_) or now_.date()
+        prev, blocks, miss = rng_collect(day, [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or RNG_SYMBOLS)
+        for m in (rng_messages(day, prev, blocks, miss) if blocks else []):
+            if "--send" in sys.argv:
+                send_telegram(m, kind="rng")
+            else:
+                print(m + "\n")
+        if not blocks:
+            print("ما جات بيانات: " + "، ".join(miss))
+        return
     if "--emtest" in sys.argv:
         em_self_test()
         return
@@ -7292,6 +8744,14 @@ def main():
         return
     if "--flowtest" in sys.argv:
         flow_self_test()
+        return
+    if "--optliqtest" in sys.argv:
+        optliq_self_test()
+        return
+    if "--optliqnow" in sys.argv:   # تجربة حقيقية وقت السوق: python gap_scanner.py --optliqnow [--send] [NVDA ...]
+        _load_chats()
+        syms = [a.upper() for a in sys.argv[1:] if not a.startswith("--")] or optliq_universe()
+        optliq_now(syms, send="--send" in sys.argv)
         return
     if "--dptest" in sys.argv:
         darkpool_self_test()
@@ -7332,6 +8792,8 @@ def main():
         if ENABLE_SWOB:
             pw4h_txt += (f" + سحب اليوم السابق (ساعة) + كسر هيكل + اختبار الأوردر بلوك "
                          f"({len(SWOB_SYMBOLS)} سهم)")
+        if ENABLE_SCISD:
+            pw4h_txt += f" + سحب قاع/قمة اليومي أو الدعم/المقاومة + تأكيد CISD ساعة ({len(SCISD_SYMBOLS)} رمز مع QQQ و SPY)"
         if ENABLE_MONTUE:
             pw4h_txt += f" + سحب سيولة الاثنين يوم الثلاثاء فريم ساعة، إغلاق بجسم كامل ({len(MONTUE_SYMBOLS)} سهم)"
         if ENABLE_ACC:
@@ -7349,12 +8811,16 @@ def main():
                           (ENABLE_CISD, f"CISD 15 دقيقة ({len(CISD_SYMBOLS or stocks_only(WATCH_SYMBOLS))} سهم)"),
                           (ENABLE_FLOW and ENABLE_ALGO,
                            f"صفقات الأوبشن الكبيرة ({len(FLOW_SYMBOLS)} سهم، {_fmt_usd(FLOW_MIN_PREMIUM)} وفوق)"),
+                          (ENABLE_ALGO and ENABLE_OPTLIQ,
+                           f"سيولة العقود على سترايك ({'المتوافقة شرعياً، ' if OPTLIQ_SHARIA else ''}{OPTLIQ_MIN_CAP / 1e9:g} مليار وفوق، "
+                           f"{_fmt_usd(OPTLIQ_MIN_PREMIUM)} وفوق)"),
                           (ENABLE_ALGO and DARKPOOL,
                            f"صفقات الدارك بول الكبيرة ({len(DP_SYMBOLS)} سهم، {_fmt_usd(DP_MIN_NOTIONAL)} وفوق)"),
                           (ENABLE_RSPLIT_SHORT, "التجزئة العكسية")) if on)
                       + (f" + تقرير القاما اليومي ({len(GEX_SYMBOLS or WATCH_SYMBOLS)} رمز، "
                          f"{GEX_DAILY_AT_LOCAL[0]}:{GEX_DAILY_AT_LOCAL[1]:02d} الرياض)" if ENABLE_GEX_DAILY else "")
-                      + (f" + نطاق سباكس اليومي ({EM_AT_LOCAL[0]}:{EM_AT_LOCAL[1]:02d} الرياض)" if ENABLE_EM_DAILY else "")
+                      + (f" + نطاق الأسهم وأفضل العقود ({len(RNG_SYMBOLS)} رمز، بعد كل إغلاق)" if ENABLE_RNG else "")
+                      + (f" + نطاق سباكس اليومي (بعد كل إغلاق)" if ENABLE_EM_DAILY else "")
                       + f"{pw4h_txt}\n"
                       f"الوقت: {pd.Timestamp.now(tz=LOCAL_TZ):%Y-%m-%d %H:%M} (توقيتك)")
     if not once:
@@ -7367,6 +8833,8 @@ def main():
             threading.Thread(target=cisd_run_forever, daemon=True, name="cisd").start()
         if ENABLE_FLOW:          # (17) صفقات الأوبشن الكبيرة (بث ألباكا)
             threading.Thread(target=flow_run_forever, daemon=True, name="flow").start()
+        if ENABLE_ALGO and ENABLE_OPTLIQ:   # (27) سيولة العقود على سترايك واحد (ألباكا)
+            threading.Thread(target=optliq_run_forever, daemon=True, name="optliq").start()
         if ENABLE_ALGO and DARKPOOL:   # (22) صفقات الدارك بول الكبيرة (ألباكا)
             threading.Thread(target=darkpool_loop, daemon=True, name="darkpool").start()
 
@@ -7393,10 +8861,11 @@ def main():
             pwl_last = time.time()
 
         # (24) سحب أمس (ساعة) + كسر هيكل + اختبار الأوردر بلوك - 59 سهم - كل 5 دقايق (يشمل الليلي لو ألباكا موجود)
-        if ENABLE_SWOB and (once or us_market_open() or (sweep_ov() and us_market_open(overnight=True))) \
+        if (ENABLE_SWOB or ENABLE_SCISD) and (once or us_market_open() or (sweep_ov() and us_market_open(overnight=True))) \
                 and time.time() - swob_last >= SWOB_EVERY_MIN * 60:
             try:
-                scan_swob(list(SWOB_SYMBOLS), gap_sent)
+                scan_swob(list(dict.fromkeys((list(SWOB_SYMBOLS) if ENABLE_SWOB else [])
+                                             + (list(SCISD_SYMBOLS) if ENABLE_SCISD else []))), gap_sent)
             except Exception as e:
                 log(f"سحب أمس + كسر ساعة + أوردر بلوك: خطأ - {e}")
             swob_last = time.time()
@@ -7430,7 +8899,8 @@ def main():
         # (15) تقرير القاما اليومي - قبل الافتتاح، مرة باليوم (بخيط لحاله)
         if not once:
             gex_daily_maybe_start()
-            em_daily_maybe_start()     # (25) نطاق سباكس بالانحراف المعياري - قبل الافتتاح
+            rng_maybe_start()          # (28) نطاق الأسهم + أفضل العقود - بعد كل إغلاق
+            em_daily_maybe_start()     # (25) نطاق سباكس بالانحراف المعياري - بعد كل إغلاق
             # (1ي-2) قائمة سحب قمة/قاع أمس - أول ما يشتغل + كل يوم بعد الإغلاق (بخيط لحاله)
             pd1d_maybe_start(list(WATCH_SYMBOLS))
 
