@@ -945,6 +945,14 @@ def _send_photo_one(chat_id, png, caption=None):
 
 
 def send_telegram(text, kind=None, sym=None, photo=None):
+    if "ضع_" not in TELEGRAM_TOKEN:
+        png, cap = _gap_photo(text, kind, sym)           # بطاقة بدل النص (GAP_CARDS)
+        if png:
+            log(text)
+            for chat_id in list(CHATS):
+                if not _send_photo_one(chat_id, png, cap):
+                    _send_one(chat_id, text)             # الصورة ما انرسلت: النص الكامل
+            return
     if sym and SHOW_SECTOR:
         try:
             text = _with_sector(text, sym)
@@ -3731,6 +3739,8 @@ def scan_ifvg(symbols, sent, now=None):
                 msg = _ifvg_message(t, res, label)
                 if IFVG_GAMMA:
                     msg = with_gamma(msg, t, res["price"])
+                card_hint(t, lambda t=t, res=res, label=label, c=to_frame(df, minutes, overnight=False): ifvg_card(
+                    t, res, label, c, sector_of(t) if SHOW_SECTOR else "", bias_walls(t, res["price"]) if IFVG_GAMMA else None))
                 send_telegram(msg, kind="gap", sym=t)
         except Exception as e:
             log(f"الإنفيرجن: {t}: خطأ - {e}")
@@ -5771,6 +5781,8 @@ def scan_ifvg24(symbols, sent):
                 msg = _i24_message(t, res, label)
                 if IFVG24_GAMMA:
                     msg = with_gamma(msg, t, float(res["price"]))
+                card_hint(t, lambda t=t, res=res, label=label, c=_i24_frame(df, minutes): ifvg_card(
+                    t, res, label, c, sector_of(t) if SHOW_SECTOR else "", bias_walls(t, float(res["price"])) if IFVG24_GAMMA else None))
                 send_telegram(msg, kind="gap", sym=t)
         except Exception as e:
             log(f"الإنفيرجن 24: {t}: خطأ - {e}")
@@ -6524,15 +6536,129 @@ def _ar_shape(s):
         k = ("medial" if nxt else "final") if prev else ("initial" if nxt else "isolated")
         out.append(f.get(k) or f["isolated"])
     flip = {"(": ")", ")": "("}
-    parts = re.findall(r"[A-Za-z0-9$+\-][A-Za-z0-9.,:%$/+&\u00a0\-]*|.", "".join(out))
+    parts = re.findall(r"[A-Za-z0-9$+\-±][A-Za-z0-9.,:%$/+&\u00a0\-]*|.", "".join(out))
     return "".join(flip.get(p, p) for p in reversed(parts))
 
 
 CARD_Z = 1.5                     # دقة صور البطاقات
 
 
+# ===== خط البطاقات العربي: ينزل مرة وحدة من Google Fonts وينحفظ في الفوليوم. لو ما نزل، البطاقات تطلع بالخط القديم =====
+CARD_FONT = os.environ.get("CARD_FONT", "Cairo")   # أي خط عربي من Google Fonts (Cairo, Tajawal, Almarai, Rubik, IBM Plex Sans Arabic) | متغير CARD_FONT في Railway يغيره | "" = القديم
+CARD_FONT_BACKUP = ("Almarai", "Tajawal")          # لو الخط المختار ما نزل أو ما ضبط
+CARD_FONT_DIR = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "card_fonts")
+CARD_FONT_RETRY_MIN = 30         # لو فشل التنزيل، يعيد بعد كم دقيقة
+_card_font = {"paths": None, "fail": 0.0}
+_card_font_lock = threading.Lock()
+
+
+def _ar_font_build(raw):
+    """يضيف للخط أشكال الحروف المتصلة (بداية/وسط/نهاية/لا) كرموز مباشرة، لأن Pillow العادي ما يوصل الحروف. ValueError لو ناقص."""
+    import unicodedata
+    from fontTools.ttLib import TTFont
+    f = TTFont(io.BytesIO(raw))
+    cmap, one, liga = f.getBestCmap(), {}, {}
+    gsub = f["GSUB"].table if "GSUB" in f else None
+    for fr in (gsub.FeatureList.FeatureRecord if gsub else ()):
+        for li in fr.Feature.LookupListIndex:
+            for st in gsub.LookupList.Lookup[li].SubTable:
+                st = getattr(st, "ExtSubTable", st)
+                if hasattr(st, "mapping") and st.LookupType == 1 and fr.FeatureTag in ("isol", "init", "medi", "fina"):
+                    for a, b in st.mapping.items():
+                        one.setdefault(fr.FeatureTag, {}).setdefault(a, b)
+                elif hasattr(st, "ligatures") and fr.FeatureTag in ("rlig", "liga", "calt", "ccmp", "dlig"):
+                    for a, ls in st.ligatures.items():
+                        for g in ls:
+                            liga.setdefault((a, *g.Component), g.LigGlyph)
+    tag = {"initial": "init", "medial": "medi", "final": "fina", "isolated": "isol"}
+    add, bad = {}, []
+    for cp in range(0xFE80, 0xFEFD):
+        if cp in cmap:
+            continue
+        kind, *base = unicodedata.decomposition(chr(cp)).split()
+        kind, base = kind.strip("<>"), [cmap.get(int(b, 16)) for b in base]
+        g = None
+        if None in base:
+            pass
+        elif len(base) == 1:
+            g = one.get(tag[kind], {}).get(base[0]) or (base[0] if kind == "isolated" else None)
+        else:                                            # لا: لام + ألف
+            lam = [one.get(t, {}).get(base[0]) for t in (("medi", "init") if kind == "final" else ("init",))]
+            alef = [one.get("fina", {}).get(base[1]), base[1]]
+            g = next((liga[k] for k in ((a, b) for a in (*lam, base[0]) for b in alef) if k in liga), None)
+            if g and kind == "final":
+                g = one.get("fina", {}).get(g, g)
+        if g:
+            add[cp] = g
+        else:
+            bad.append(f"{cp:04X}")
+    if bad:
+        raise ValueError("أشكال ناقصة: " + " ".join(bad[:10]))
+    for t in f["cmap"].tables:
+        if t.isUnicode() and t.format in (4, 12):
+            t.cmap.update(add)
+    out = io.BytesIO()
+    f.save(out)
+    return out.getvalue()
+
+
+def _card_font_fetch(family, weight):
+    """ملف الخط الخام: من مستودع Google Fonts، ولو ما ضبط من خدمة CSS حقتهم."""
+    name = {400: "Regular", 700: "Bold"}[weight]
+    err = None
+    for css in (False, True):
+        try:
+            url = f"https://raw.githubusercontent.com/google/fonts/main/ofl/{family.replace(' ', '').lower()}/{family.replace(' ', '')}-{name}.ttf"
+            if css:
+                r = requests.get("https://fonts.googleapis.com/css2", params={"family": f"{family}:wght@{weight}"}, timeout=20)
+                r.raise_for_status()
+                url = re.search(r"https://fonts\.gstatic\.com/[^)\s]+\.ttf", r.text).group(0)
+            r = requests.get(url, timeout=30)
+            r.raise_for_status()
+            return _ar_font_build(r.content)
+        except Exception as e:
+            err = e
+    raise err
+
+
+def card_font_paths():
+    """{عريض؟: مسار الخط العربي}، أو {} لو ما هو جاهز (البطاقة تنرسم بالخط القديم)."""
+    with _card_font_lock:
+        if _card_font["paths"] is not None:
+            return _card_font["paths"]
+        if not CARD_FONT or (_card_font["fail"] and time.time() - _card_font["fail"] < CARD_FONT_RETRY_MIN * 60):
+            return {}
+        err = None
+        for fam in dict.fromkeys((CARD_FONT, *CARD_FONT_BACKUP)):
+            try:
+                from PIL import ImageFont
+                os.makedirs(CARD_FONT_DIR, exist_ok=True)
+                paths = {}
+                for bold, w in ((False, 400), (True, 700)):
+                    p = os.path.join(CARD_FONT_DIR, f"{fam.replace(' ', '')}-{w}-ar.ttf")
+                    if not os.path.exists(p):
+                        data = _card_font_fetch(fam, w)
+                        with open(p + ".tmp", "wb") as f:
+                            f.write(data)
+                        ImageFont.truetype(p + ".tmp", 20)   # يتأكد إنه ينقرأ قبل ما يعتمده
+                        os.replace(p + ".tmp", p)
+                        log(f"خط البطاقات: نزل {fam} {w}")
+                    paths[bold] = p
+                _card_font["paths"] = paths
+                return paths
+            except Exception as e:
+                err = e
+                log(f"خط البطاقات: {fam}: {type(e).__name__}: {str(e)[:150]}")
+        _card_font["fail"] = time.time()
+        log(f"خط البطاقات: ما نزل أي خط، البطاقات بالخط القديم مؤقتا ({type(err).__name__})")
+        return {}
+
+
+CARD_DISCLAIMER = "تداول وهمي وليست توصية بيع أو شراء، لا أتحمل دخولك في الصفقة"   # ينكتب تحت كل البطاقات
+
+
 def card_canvas(H, glow):
-    """لوحة بطاقة عرضها 1080: (الصورة، الرسم، txt، box، dash) — الكتابة عربي وإنجليزي بخط DejaVu."""
+    """لوحة بطاقة عرضها 1080: (الصورة، الرسم، txt، box، dash) — العربي بخط CARD_FONT والأرقام والإنجليزي بخط DejaVu."""
     import matplotlib
     import numpy as np
     from PIL import Image, ImageDraw, ImageFont
@@ -6553,10 +6679,36 @@ def card_canvas(H, glow):
                                                    int(size * Z), layout_engine=ImageFont.Layout.BASIC)
         return fonts[size, bold]
 
+    ar, arf = card_font_paths(), {}
+
+    def ar_font(px, bold):
+        px = max(8, int(px))
+        if (px, bold) not in arf:
+            arf[px, bold] = ImageFont.truetype(ar[bold], px, layout_engine=ImageFont.Layout.BASIC)
+        return arf[px, bold]
+
+    def ar_run(s, size, bold):
+        """خط العربي بطول ألف يساوي القديم، وعرض ما يتعدى القديم (عشان ما يتداخل شي في البطاقة)."""
+        old, px = font(size, bold), size * Z
+        tall = lambda f: -f.getbbox("\ufe8d", anchor="ls")[1]
+        px *= min(1.35, max(0.8, tall(old) / max(1, tall(ar_font(px, bold)))))
+        w, lim = ar_font(px, bold).getlength(s), old.getlength(s)
+        return ar_font(px * lim / w if w > lim > 0 else px, bold)
+
     def txt(x, y, s, size=22, color="#eef3fb", bold=True, a="r", fit=None):
-        s = _ar_shape(s) if re.search("[\u0600-\u06ff]", s) else s
+        arabic = re.search("[\u0600-\u06ff]", s)
+        s = _ar_shape(s) if arabic else s
         while fit and size > 12 and font(size, bold).getlength(s) > fit * Z:
             size -= 1
+        if arabic and ar:                                # العربي بخطه، والأرقام والإنجليزي والرموز بالقديم، على نفس السطر
+            runs = [(p, ar_run(p, size, bold) if re.search("[\u0621-\u064a\ufe80-\ufefc]", p) else font(size, bold))
+                    for p in re.findall("[\u0621-\u064a\ufe80-\ufefc]+(?: +[\u0621-\u064a\ufe80-\ufefc]+)*|[^\u0621-\u064a\ufe80-\ufefc]+", s)]
+            asc, desc = font(size, bold).getmetrics()
+            px = x * Z - sum(f.getlength(p) for p, f in runs) * {"l": 0, "m": 0.5, "r": 1}[a]
+            for p, f in runs:
+                d.text((px, y * Z + (asc - desc) / 2), p, font=f, fill=color, anchor="ls")
+                px += f.getlength(p)
+            return
         d.text((x * Z, y * Z), s, font=font(size, bold), fill=color, anchor=a + "m")
 
     def box(x, y, w, h, edge="#27344d", fill="#131c2e", lw=1, rad=20):
@@ -6693,7 +6845,7 @@ def optliq_card(h, spot=None, sector="", tag=""):
     txt(540, y + 14, "القراءة تقدير من آخر بيد وأسك، وممكن تكون قفل مركز أو تحوط", 19, DIM, False, a="m")
     y += 42
     box(L, y, 984, 60, GOLD, "#1d1b1f")
-    txt(540, y + 30, "محتوى تعليمي · وليس توصية بيع أو شراء", 23, GOLD, a="m")
+    txt(540, y + 30, CARD_DISCLAIMER, 24, GOLD, a="m", fit=950)
     im = im.crop((0, 0, im.width, int((y + 60 + 36) * Z)))
     buf = io.BytesIO()
     im.save(buf, format="PNG")
@@ -6732,7 +6884,7 @@ def optliq_list_card(hits, total=None, tag=""):
     txt(540, y + 14, "القراءة تقدير من آخر بيد وأسك", 18, DIM, False, a="m")
     y += 40
     box(L, y, 984, 60, GOLD, "#1d1b1f")
-    txt(540, y + 30, "محتوى تعليمي · وليس توصية بيع أو شراء", 23, GOLD, a="m")
+    txt(540, y + 30, CARD_DISCLAIMER, 24, GOLD, a="m", fit=950)
     im = im.crop((0, 0, im.width, int((y + 60 + 36) * Z)))
     buf = io.BytesIO()
     im.save(buf, format="PNG")
@@ -7440,6 +7592,18 @@ def swob_targets_6h(df, side, entry, before, pw_lv, lvl, now, info=None):
     return out + ([last] if final else [])
 
 
+SWOB_STRIKE_BEFORE_TARGET = 2    # (2 يناير 2027) السترايك لازم يكون قبل هالهدف (2 = الهدف الثاني) | 0 = بدون هالشرط
+
+
+def swob_strike_bound(put, support, targets):
+    """الحد اللي السترايك لازم يكون قبله: الدعم/المقاومة أو الهدف الثاني، الأقرب للسعر. هدف واحد بس ← قبله. None = بدون حد."""
+    n = SWOB_STRIKE_BEFORE_TARGET
+    b = [support] if support is not None else []
+    if n and targets:
+        b.append(float(targets[min(n, len(targets)) - 1][1]))
+    return (max(b) if put else min(b)) if b else None
+
+
 def swob_strike_limit(spot, put, support):
     """أبعد سترايك مسموح: SWOB_NEAR_MOVE_PCT% من السعر، أو الدعم/المقاومة لو كانت أقرب."""
     lim = spot * (1 - SWOB_NEAR_MOVE_PCT / 100) if put else spot * (1 + SWOB_NEAR_MOVE_PCT / 100)
@@ -7898,7 +8062,7 @@ def swob_check(t, df, now, sent):
                 if not new_opt:
                     opt = swob_pick_option(t, entry, put)
                 else:
-                    opt = swob_near_option(t, entry, put, sup[1] if sup else None, now)
+                    opt = swob_near_option(t, entry, put, swob_strike_bound(put, sup[1] if sup else None, targets), now)
             except Exception as ex:
                 log(f"سحب أمس + كسر 15د + أوردر بلوك: {t}: العقد: {ex}")
             if new_opt:
@@ -7908,6 +8072,8 @@ def swob_check(t, df, now, sent):
             sent.add(key)
             _append_line(GAP_SENT_FILE, key)
             next_day = pd.Timestamp(r["rt_start"]) >= day0 and S < day0
+            card_hint(t, lambda t=t, put=put, lvl=lvl, r=r, targets=targets, opt=opt, S=S, b=bias_card_bars(c1h_all, c15_all, r): bias_card(
+                t, put, lvl, r, targets, opt, S, b, sector_of(t) if SHOW_SECTOR else "", walls=bias_walls(t, r["rt_close"])))
             send_telegram(swob_with_gamma(swob_message(t, side, lvl, lvl_day, r, targets, opt, S, next_day,
                                                         live=live_price_line(t, df, entry), opt_lines=opt_lines), t, entry),
                           kind="sweep", sym=t)
@@ -8991,7 +9157,7 @@ def scan_swob(symbols, sent):
 
 # ================== (28) نطاق الأسهم اليومي + أفضل العقود داخل النطاق ==================
 #   النطاق = الإغلاق ± الإغلاق × IV ÷ جذر 252 (IV: أقرب سترايك للسعر، أقرب انتهاء لـ RNG_IV_DAYS يوم)
-ENABLE_RNG = True                # True = شغال | False = مطفي
+ENABLE_RNG = False               # انتقل لـ short_bot.py بصورة (2 يناير 2027) | True = شغال | False = مطفي
 RNG_SYMBOLS = ["AAPL", "TSLA", "META", "MSFT", "NVDA", "AMD", "GOOGL", "MU", "AVGO", "LLY", "CRM", "CRWD",
                "ANT", "QQQ", "SPY"]
 RNG_CONTRACTS = False            # False = النطاق بس بدون عقود | True = مع أفضل كول وبوت داخل النطاق
@@ -9009,7 +9175,7 @@ RNG_MIN_OI = 1000                # العقود المفتوحة فوق
 RNG_RETRY_MIN = 10               # كم دقيقة بين المحاولات لو البيانات ناقصة
 RNG_TRIES = 3                    # بعد كذا محاولة يرسل الموجود
 RNG_FEED = "opra"
-RNG_HIST_DAY = "2026-12-31"      # نطاق جلسة سابقة يرسل مرة وحدة أول ما يشتغل البوت (من إغلاق اليوم اللي قبلها) | "" = بدون
+RNG_HIST_DAY = ""                # نطاق جلسة سابقة يرسل مرة وحدة أول ما يشتغل البوت (من إغلاق اليوم اللي قبلها) | "" = بدون
 RNG_HIST_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_hist.txt")
 RNG_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_daily.txt")
 _RNG_DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
@@ -9528,7 +9694,7 @@ def rng_self_test():
 
 # ================== (29) نطاق الأسهم الأسبوعي (نفس أسهم وحسبة (28)، بدون عقود) ==================
 #   النطاق = الإغلاق ± الإغلاق × IV × جذر (جلسات الأسبوع ÷ 252) = انحراف اليوم × جذر عدد الجلسات
-ENABLE_RNGW = True               # True = شغال | False = مطفي
+ENABLE_RNGW = False              # انتقل لـ short_bot.py بصورة (2 يناير 2027) | True = شغال | False = مطفي
 RNGW_SYMBOLS = RNG_SYMBOLS       # نفس قائمة اليومي، أو حط قائمة ثانية هنا
 RNGW_STATE = os.path.join(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH", "."), "rng_weekly.txt")
 _rngw_running = threading.Event()
@@ -9989,6 +10155,898 @@ def spxp_self_test():
         finally:
             em_fetch, spxp_bars, send_telegram, SPXP_STATE = saved
             _spxp.update(st)
+
+
+# ================== بطاقات كل الأقسام (2 يناير 2027) — نفس ستايل بطاقات الشورت ==================
+#   send_telegram يقرأ نص التنبيه ويرسمه بطاقة: الشارت والمستويات، الوقف والأهداف، الجدارين والقاما، والتفاصيل
+#   الإنفيرجن والتحيز لهم بطاقة خاصة (ifvg_card / bias_card) عن طريق card_hint | أي خطأ بالرسم ← النص الكامل مثل قبل
+GAP_CARDS = os.environ.get("GAP_CARDS", "1") != "0"     # False (أو GAP_CARDS=0 في Railway) = نص مثل قبل
+GAP_CARD_KINDS = {"sweep", "gap", "acc", "algo_big", "ice", "darkpool", "cisd", "spxp", "em", "rng", "frimon", "gex", "rsplit", "flow"}
+GAP_CARD_CHART = True            # شارت الشموع بالبطاقة
+GAP_CARD_BARS = 60               # كم شمعة
+SWOB_OPT_PHOTO_BRAND = "SAVO BOT"   # الاسم فوق البطاقة
+_CARD_HINT = {}                  # الرمز -> دالة ترسم بطاقة خاصة (PNG) للتنبيه الجاي
+_GC_NUM = r"\d[\d,]*(?:\.\d+)?"
+
+
+def card_hint(t, fn):
+    _CARD_HINT[t] = fn
+
+
+def bias_walls(t, spot):
+    """(جدار البوت، جدار الكول، صافي القاما) للسهم، أو None."""
+    try:
+        lv = gamma_levels(t, spot) if SWEEP_GAMMA else None
+        return (lv["put_wall"], lv["call_wall"], lv["net"]) if lv else None
+    except Exception as e:
+        log(f"بطاقة: جدران {t}: {type(e).__name__}: {e}")
+        return None
+
+
+def _gc_clean(s):
+    """يشيل الإيموجي والرموز اللي ما يرسمها الخط."""
+    if "🎯" in s and "الهدف" not in s:
+        s = s.replace("🎯", "الهدف: ")
+    if "🛑" in s and "قف" not in s:
+        s = s.replace("🛑", "الوقف: ")
+    s = s.replace("\u2192", "\u2190").replace("\u2014", "-").replace("\u2013", "-")
+    s = re.sub("[^\u0600-\u06ffA-Za-z0-9 .,:;%$()+\\-±×÷=/|<>≈≤≥&@'\"!·\u2190]", "", s)
+    s = re.sub(r" {2,}", " ", s.replace("()", "")).strip(" |-·")
+    # الكلمات الإنجليزية المتتالية (FINRA TRF / 10:30 AM) تبقى بترتيبها
+    return re.sub(r"(?<=[A-Za-z]) (?=[A-Za-z0-9])|(?<=[0-9%]) (?=[A-Za-z])", "\u00a0", s)
+
+
+def _gc_split(s):
+    """يقسم السطر على | اللي برا الأقواس."""
+    out, d, cur = [], 0, ""
+    for c in s:
+        d += (c == "(") - (c == ")")
+        if c == "|" and d <= 0:
+            out.append(cur)
+            cur = ""
+        else:
+            cur += c
+    return [x.strip() for x in out + [cur] if x.strip()]
+
+
+_gc_f = lambda x: float(x.replace(",", ""))
+
+
+def _gc_usd(s):
+    m = re.search(r"(-?)\s*([\d.,]+)\s*([KMB]?)\$", s)
+    return (-1 if m[1] else 1) * _gc_f(m[2]) * {"": 1, "K": 1e3, "M": 1e6, "B": 1e9}[m[3]] if m else None
+
+
+def gc_parse(text, kind=None, sym=None):
+    """يحول نص التنبيه لأجزاء البطاقة."""
+    raw = [x.rstrip() for x in text.strip().split("\n")]
+    while raw and (not raw[0].strip() or raw[0].startswith("للمتابعة") or re.match(r"^🧪\s*(تجربة|رسالة)", raw[0]) and len(raw) > 1):
+        raw.pop(0)
+    title, body = raw[0], raw[1:]
+    m = re.search(r"السهم: \$([A-Z][A-Z.\-]*)", text) or re.search(r"\$([A-Z][A-Z.\-]*)", title)
+    sym = sym or (m[1] if m else "SPX" if kind in ("spxp", "em") else None)
+    multi = len(set(re.findall(r"(?m)^(?:\d+\) )?\$([A-Z][A-Z.\-]*)", "\n".join(body)))) > (0 if not sym else 1)
+    p = {"title": "", "frame": "", "sym": sym, "list": bool(multi or not sym), "price": None, "stop": None, "targets": [], "zone": None, "levels": [],
+         "walls": None, "rows": [], "contract": [], "ratio": None, "blocks": []}
+    fm = re.search(r"فريم (?:4 ساعات|ساعة|15 دقيقة|يومي|\d+ \S+)(?: \(24 ساعة\))?", title)
+    p["frame"] = fm[0] if fm else ""
+    p["title"] = _gc_clean(re.sub(r"—?\s*\$[A-Z.\-]+", "", (title.replace(p["frame"], "") if fm else title).replace("🎯", "").replace("🛑", "")))
+    p["title"] = re.sub("Inversion.Gap", "إنفيرجن جاب - نموذج " + ("هابط" if "🔴" in title else "صاعد"), p["title"])
+    dr = re.search(r"الاتجاه المتوقع: (كول|بوت)", text)
+    d = dr[1] if dr else "بوت" if re.search("بوت|هبوط|هابط|🔴|🔻", title) else "كول" if re.search("كول|صعود|صاعد|🟢|💧|🚀", title) else ""
+    p["side"] = {"بوت": "put", "كول": "call"}.get(d, "")
+    if p["list"]:
+        blk = []
+        for x in body + [""]:
+            if re.match(r"\s*⚠️.*توصية", x):
+                continue
+            new = not x.strip() or re.match(r"(\d+\) )?\$[A-Z]", x)
+            if new and blk:
+                p["blocks"].append(blk)
+                blk = []
+            if x.strip():
+                blk.append(x)
+        return p
+    contract, net, pw, cw, gamma = False, None, None, None, False
+    for x in body:
+        if not x.strip():
+            contract = gamma = False
+            continue
+        if re.search(r"السهم: \$|^\s*⚠️.*توصي|حلل السهم|^\(الأوقات|^📊 المستويات|^الشموع \(", x):
+            continue
+        if x.startswith(("📄", "⚡")):
+            contract = True
+        if contract:
+            p["contract"].append(_gc_clean(x))
+            continue
+        if x.startswith("🧲"):
+            continue
+        g = re.match(rf"(جدار الكول|جدار البوت|صافي القاما): (.+)", x)
+        if g:
+            if g[1] == "صافي القاما":
+                net = _gc_usd(g[2])
+            else:
+                v = _gc_f(re.search(_GC_NUM, g[2])[0])
+                cw, pw = (v, pw) if g[1] == "جدار الكول" else (cw, v)
+            continue
+        keep = []
+        for seg in _gc_split(x):
+            c = _gc_clean(seg)
+            num = re.findall(r"\d[\d,]*\.\d+", seg)
+            if p["price"] is None:
+                q = re.search(rf"(?:سعر السهم الآن|سعر السهم وقتها|سعر الإغلاق|^السعر|الإغلاق|السهم): ?\$?(\d[\d,]*\.\d+)", c) or re.search(r"(?:الإغلاق|قفلت|@) (\d[\d,]*\.\d+)", c) or (
+                    kind == "spxp" and re.search(r"^إغلاق ساعة .*: (\d[\d,]*\.\d+)$", c))
+                if q:
+                    p["price"] = _gc_f(q[1])
+            r = re.search(r"(شراء|بيع): [^(]*\((\d+)%\)", c)
+            if r and kind in ("algo", "algo_big", "ice"):
+                p["ratio"] = {**(p["ratio"] or {}), r[1]: int(r[2])}
+            if ("🛑" in seg or re.match("الوقف", c)) and "العقد" not in c and num and p["stop"] is None:
+                pc = re.search(r"\(([^)]*%)[^)]*\)", c)
+                p["stop"] = (_gc_f(num[0]), pc[1] if pc else "")
+                continue
+            if seg.startswith("🎯") and "العقد عند" not in c and num:
+                e = re.search(r"(\d[\d,]*\.\d+)\s*(?:\(([^()]*)\))?$", c)
+                v = e[1] if e else num[0]
+                nm = c[:c.rfind(v)].strip(" :-")
+                sub = (e[2] if e and e[2] else c[c.rfind(v) + len(v):].strip(" -"))
+                a, _, b = nm.partition(":")
+                p["targets"].append((_gc_f(v), a.strip(), b.strip(), sub))
+                continue
+            z = re.search(rf"(منطقة الدخول|IFVG|النطاق الجانبي)[^:]*: ({_GC_NUM}) ?[-←] ?({_GC_NUM})", c)
+            if z:
+                p["zone"] = (min(_gc_f(z[2]), _gc_f(z[3])), max(_gc_f(z[2]), _gc_f(z[3])), {"IFVG": "الإنفيرجن جاب"}.get(z[1], z[1]))
+            k = re.search(r"(الحد الأعلى|الحد الأدنى|النقطة المرجعية|المقاومة|الدعم|مقاومة [^:(|]*|دعم [^:(|]*|قمة [^:(|]*|قاع [^:(|]*|القمة|القاع)[^:|]*: (\d[\d,]*\.\d+)", c)
+            if k and "الفرق" not in c and len(p["levels"]) < 6 and all(abs(_gc_f(k[2]) - y) > 1e-6 for y, _ in p["levels"]):
+                p["levels"].append((_gc_f(k[2]), k[1].strip()))
+            if re.fullmatch(r"[\d.]+R", c) and p["targets"]:
+                a = p["targets"][-1]
+                p["targets"][-1] = a[:3] + (f"{a[3]} | {c}",)
+                continue
+            keep.append((c, seg))
+        if keep:
+            whole = len(keep) > 1 and len(" | ".join(c for c, _ in keep)) < 70
+            for c, seg in ([(" | ".join(c for c, _ in keep), x)] if whole else keep):
+                if c:
+                    hl = {"أعلى": (True, False), "أدنى": (False, True)}.get(c.split(":")[0])      # الأدنى أحمر والأعلى أخضر دايما
+                    p["rows"].append((c, *(hl or ("✅" in seg or "🟢" in seg, "❌" in seg or "🔴" in seg))))
+    if p["ratio"]:
+        p["rows"] = [r for r in p["rows"] if not re.match(r"(شراء|بيع): ", r[0])]
+    if net is not None:
+        p["walls"] = (pw, cw, net)
+    return p
+
+
+def gc_bars(p, kind):
+    """(الشموع، اسم الفريم) للشارت، أو (None، "")."""
+    if not GAP_CARD_CHART or p["list"] or not p["sym"]:
+        return None, ""
+    f = p["frame"]
+    spec = (("1d", "6mo", 0, "شموع يومية") if kind == "acc" and "ساعة" not in f or "يومي" in f else
+            ("60m", "1mo", 240, "شموع 4 ساعات") if "4 ساعات" in f else
+            ("15m", "5d", 0, "شموع 15 دقيقة") if "15" in f or kind in ("darkpool", "cisd") else
+            ("5m", "2d", 0, "شموع 5 دقايق") if kind in ("algo_big", "ice") else ("60m", "10d", 0, "شموع ساعة"))
+    sym = {"SPX": "^GSPC", "NDX": "^NDX"}.get(p["sym"], p["sym"])
+    day = spec[0] == "1d"
+    for _, df in download_batches([sym], 1, period=spec[1], interval=spec[0], prepost=not day and not sym.startswith("^")):
+        df = df[OHLC].astype(float) if day else to_ny(df)[OHLC].astype(float)
+        if spec[2]:
+            df = to_frame(df, spec[2], overnight=False)
+        df = df.tail(GAP_CARD_BARS)
+        if len(df) >= 10:
+            return df, spec[3]
+    return None, ""
+
+
+def _gc_measure():
+    import matplotlib
+    from PIL import ImageFont
+    base, fs = os.path.join(matplotlib.get_data_path(), "fonts", "ttf"), {}
+
+    def w(s, size, bold=True):
+        if (size, bold) not in fs:
+            fs[size, bold] = ImageFont.truetype(os.path.join(base, "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"), int(size * CARD_Z),
+                                                layout_engine=ImageFont.Layout.BASIC)
+        return fs[size, bold].getlength(_ar_shape(s)) / CARD_Z
+
+    def wrap(s, size, width, bold=True):
+        out, cur = [], ""
+        for x in s.split(" "):
+            if cur and w(cur + " " + x, size, bold) > width:
+                out.append(cur)
+                cur = x
+            else:
+                cur = (cur + " " + x).strip()
+        return out + [cur] if cur else out
+    return w, wrap
+
+
+def gap_card(text, kind=None, sym=None, bars=None, bars_name="", tag=""):
+    """بطاقة عامة (PNG) من نص التنبيه. يرجع (الصورة، أجزاء النص)."""
+    RED, GRN, GOLD, BLUE, VIO = "#ff5566", "#1fd19b", "#ffbe4d", "#5aa9ff", "#b58cff"
+    FG, DIM = "#eef3fb", "#9fb0c9"
+    p = gc_parse(text, kind, sym)
+    w, wrap = _gc_measure()
+    main, glow = {"put": (RED, (62, 22, 45)), "call": (GRN, (14, 62, 56))}.get(p["side"], (GOLD, (18, 44, 74)))
+    Z, L, R = CARD_Z, 48, 1032
+    els = []                                             # (الارتفاع، دالة الرسم)
+    cv = {}
+    num = lambda v: f"{v:,.2f}"
+    px = p["price"] or (float(bars["Close"].iloc[-1]) if bars is not None and len(bars) else None)
+
+    # ---- العنوان
+    tl = wrap(p["title"] or "تنبيه", 27, 930)[:3]
+    if p["list"]:
+        def head(y):
+            cv["txt"](R, y + 30, "قائمة", 20, DIM, False)
+            for i, s in enumerate(tl):
+                cv["txt"](R, y + 74 + 40 * i, s, 31, main if p["side"] else FG, fit=984)
+        els.append((84 + 40 * len(tl), head))
+    else:
+        sector = re.sub("[^\u0600-\u06ffA-Za-z ]", "", sector_of(p["sym"]) or "").strip() if SHOW_SECTOR and kind not in ("spxp", "em") else ""
+        if p["sym"] == "SPX":
+            sector = "سباكس S&P\u00a0500"
+        word = {"put": ("بوت", "هبوط"), "call": ("كول", "صعود")}.get(p["side"])
+
+        def head(y):
+            cv["txt"](R, y + 44, p["sym"], 62)
+            cv["txt"](R, y + 104, sector, 24, DIM, False)
+            if px:
+                cv["txt"](560, y + 44, num(px), 42, BLUE, a="m")
+                cv["txt"](560, y + 104, "السعر", 21, DIM, False, a="m")
+            if word:
+                cv["box"](L, y + 6, 300, 104, main, main)
+                cv["txt"](L + 150, y + 42, word[0], 36, "#12060a", a="m")
+                cv["txt"](L + 150, y + 84, word[1], 23, "#12060a", a="m")
+        els.append((136, head))
+        th = 24 + 40 * len(tl)
+
+        def band(y):
+            cv["box"](L, y, 984, th, main, "#1d1b1f", 2)
+            for i, s in enumerate(tl):
+                cv["txt"](540, y + 12 + 20 + 40 * i, s, 27, main, a="m", fit=940)
+        els.append((th + 16, band))
+
+    # ---- الشارت والمستويات
+    if bars is not None and len(bars):
+        labs = [(v, n, GOLD if "المرجعية" in n else RED if re.search("دعم|قاع|الأدنى|الدعم", n) else GRN) for v, n in p["levels"]]
+        if p["stop"]:
+            labs.append((p["stop"][0], "الوقف", RED))
+        labs += [(t[0], t[1] if re.match("الهدف", t[1]) else "الهدف", GRN) for t in p["targets"][:3]]
+        if px:
+            labs.append((px, "السعر", BLUE))
+        for v, n, c in zip((p["walls"] or ())[:2], ("جدار البوت", "جدار الكول"), (RED, GRN)):
+            if v is not None:
+                labs.append((v, n, c))
+        els.append((576, lambda y: _gc_chart(cv, y, 560, bars, bars_name, labs, p["zone"], px or float(bars["Close"].iloc[-1]))))
+
+    # ---- خانات: المنطقة والوقف ثم الأهداف | سباكس: الأدنى يمين، المرجعية، الأعلى يسار
+    def cells(items, h=128):
+        n = len(items)
+        cw_ = (984 - 16 * (n - 1)) / n
+
+        def draw(y):
+            for i, (a, b, c_, col) in enumerate(items):
+                x = R - cw_ - i * (cw_ + 16)
+                cv["box"](x, y, cw_, h)
+                cv["d"].rounded_rectangle([(x + 20) * Z, y * Z, (x + cw_ - 20) * Z, (y + 5) * Z], 2 * Z, fill=col)
+                cv["txt"](x + cw_ - 20, y + 30, a, 20, DIM, False, fit=cw_ - 36)
+                cv["txt"](x + cw_ - 20, y + 68, b, 31, col, fit=cw_ - 36)
+                cv["txt"](x + cw_ - 20, y + 105, c_, 17, DIM, False, fit=cw_ - 36)
+        els.append((h + 16, draw))
+    pc = lambda v: f"{(v / px - 1) * 100:+.1f}%" if px else ""
+    if kind == "spxp":
+        lv = {n: v for v, n in p["levels"]}
+        it = [(n, num(lv[n]), pc(lv[n]) if n != "النقطة المرجعية" else "", c) for n, c in (("الحد الأدنى", RED), ("النقطة المرجعية", GOLD), ("الحد الأعلى", GRN)) if n in lv]
+        if it:
+            cells(it)
+            p["rows"] = [r for r in p["rows"] if not re.match("(الحد الأدنى|الحد الأعلى|النقطة المرجعية):", r[0])]
+    top = []
+    if p["zone"]:
+        top.append((p["zone"][2], f"{p['zone'][0]:,.2f} - {p['zone'][1]:,.2f}", "", GOLD))
+    if p["stop"]:
+        top.append(("الوقف", num(p["stop"][0]), p["stop"][1] or pc(p["stop"][0]), RED))
+    tg = [] if not p["targets"] else ([(a if b or re.match("الهدف", a) else f"الهدف: {a}", num(v), " | ".join(x for x in (_bias_target_kind(b) if b else "", s.split(" | ")[0]) if x), GRN) for v, a, b, s in p["targets"][:3]])
+    if top and len(top) + len(tg) <= 3:
+        cells(top + tg)
+    else:
+        for it in (top, tg):
+            if it:
+                cells(it)
+    if p["ratio"]:
+        buy, sell = p["ratio"].get("شراء", 0), p["ratio"].get("بيع", 0)
+
+        def ratio(y):
+            cv["box"](L, y, 984, 112)
+            cv["txt"](R - 22, y + 30, f"بيع {sell}%", 25, RED)
+            cv["txt"](L + 22, y + 30, f"شراء {buy}%", 25, GRN, a="l")
+            x0, x1 = L + 22, R - 22
+            cv["d"].rounded_rectangle([x0 * Z, (y + 62) * Z, x1 * Z, (y + 88) * Z], 13 * Z, fill="#27344d")
+            for a, b, c in ((x0, x0 + (x1 - x0) * buy / 100, GRN), (x1 - (x1 - x0) * sell / 100, x1, RED)):
+                if b - a > 6:
+                    cv["d"].rounded_rectangle([a * Z, (y + 62) * Z, b * Z, (y + 88) * Z], min(13, (b - a) / 2) * Z, fill=c)
+        els.append((128, ratio))
+    if p["walls"]:
+        els.append((186, lambda y: card_walls_rows((cv["txt"], cv["box"]), y, p["walls"], px or 1)))
+
+    # ---- صندوق نصوص: سطر "اسم: قيمة" على الجهتين، والطويل ينلف
+    def textbox(title, rows, edge="#27344d", col=GOLD):
+        out = []                                         # (y نسبي، الرسم)
+        h = 62 if title else 18
+        for s, good, bad in rows:
+            c = GRN if good and not bad else RED if bad and not good else FG
+            a, sep, b = s.partition(": ")
+            if sep and b and len(a) < 40 and w(a, 20, False) + w(b, 21) < 900:
+                out.append((h + 20, [(R - 22, a, 20, DIM, False, "r"), (L + 22, b, 21, c, True, "l")]))
+                h += 42
+            else:
+                for i, q in enumerate(wrap(re.sub(r"^([A-Z]+): ", r"\1 - ", s), 20, 930, False)):
+                    out.append((h + 20, [(R - 22, q, 20, c, False, "r")]))
+                    h += 34
+                h += 8
+        h += 10
+
+        def draw(y):
+            cv["box"](L, y, 984, h, edge)
+            if title:
+                cv["txt"](R - 22, y + 34, title, 26, col)
+            for yy, items in out:
+                for x, s, size, c, b, a in items:
+                    cv["txt"](x, y + yy, s, size, c, b, a=a)
+        els.append((h + 16, draw))
+    if p["list"]:
+        for b in p["blocks"][:40]:
+            m = re.match(r"(?:\d+\) )?\$([A-Z][A-Z.\-]*)(.*)", b[0])
+            if m:
+                ls = [(q, "🟢" in x and "🔴" not in x, "🔴" in x and "🟢" not in x) for x in ([m[2]] if _gc_clean(m[2]) else []) + b[1:] for q in wrap(_gc_clean(x), 20, 700, False)]
+                hh = max(64, 24 + 34 * len(ls))
+
+                def item(y, s=m[1], ls=ls, hh=hh):
+                    cv["box"](L, y, 984, hh)
+                    cv["txt"](R - 22, y + hh / 2, s, 30, fit=200)
+                    for i, (q, g, r) in enumerate(ls):
+                        cv["txt"](R - 250, y + 29 + 34 * i, q, 20, GRN if g and not r else RED if r else FG, False, fit=714)
+                els.append((hh + 12, item))
+            else:
+                side = GRN if "🟢" in b[0] else RED if "🔴" in b[0] else GOLD
+                if len(b) == 1 and len(b[0]) < 90:
+                    els.append((54, lambda y, s=_gc_clean(b[0]), c=side: cv["txt"](R - 6, y + 24, s, 23, c, fit=970)))
+                else:
+                    textbox("", [(_gc_clean(x), False, False) for x in b if _gc_clean(x)])
+    elif p["rows"]:
+        textbox("التفاصيل", p["rows"])
+    if p["contract"]:
+        textbox("العقد", [(re.sub("^(العقد|عقد مقترح): ", "", s), False, False) for s in p["contract"] if s], VIO, VIO)
+
+    H = 96 + sum(h for h, _ in els) + 60 + 36
+    im, d, txt, box, dash = card_canvas(int(H), glow)
+    cv.update(im=im, d=d, txt=txt, box=box, dash=dash)
+    txt(R, 62, SWOB_OPT_PHOTO_BRAND, 24, GOLD)
+    txt(540, 62, tag or p["frame"], 23, GOLD if tag else FG, a="m")
+    txt(L, 62, f"{pd.Timestamp.now(tz=LOCAL_TZ):%Y-%m-%d}", 21, DIM, a="l")
+    y = 96
+    for h, fn in els:
+        fn(y)
+        y += h
+    box(L, y, 984, 60, GOLD, "#1d1b1f")
+    txt(540, y + 30, CARD_DISCLAIMER, 24, GOLD, a="m", fit=950)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue(), p
+
+
+def _gc_chart(cv, y, h, bars, name, labs, zone, px):
+    """شموع مع خطوط المستويات وأسمائها على اليمين."""
+    d, txt, box, dash, Z, L, R = cv["d"], cv["txt"], cv["box"], cv["dash"], CARD_Z, 48, 1032
+    RED, GRN, GOLD, DIM = "#ff5566", "#1fd19b", "#ffbe4d", "#9fb0c9"
+    box(L, y, 984, h)
+    x0, x1 = L + 18, L + 700
+    lo, hi = float(bars["Low"].min()), float(bars["High"].max())
+    span = max(hi - lo, px * 0.01)
+    near = [(v, n, c) for v, n, c in labs if lo - span * 0.6 <= v <= hi + span * 0.6]
+    vals = [lo, hi, *(v for v, _, _ in near)]
+    if zone and lo - span * 0.6 <= zone[0] and zone[1] <= hi + span * 0.6:
+        vals += [zone[0], zone[1]]
+    else:
+        zone = None
+    lo, hi = min(vals), max(vals)
+    Y = lambda p: y + 34 + (hi - p) / max(hi - lo, 1e-9) * (h - 96)
+    if zone:
+        d.rectangle([x0 * Z, Y(zone[1]) * Z, x1 * Z, max(Y(zone[0]), Y(zone[1]) + 3) * Z], fill=GOLD + "44", outline=GOLD, width=int(2 * Z))
+    step = (x1 - x0 - 20) / len(bars)
+    for i, (o, hh, ll, c) in enumerate(bars[OHLC].astype(float).itertuples(index=False)):
+        x, col = x0 + step * (i + 0.5), GRN if c >= o else RED
+        d.line([x * Z, Y(hh) * Z, x * Z, Y(ll) * Z], fill=col, width=2)
+        a, b = Y(max(o, c)), Y(min(o, c))
+        d.rectangle([(x - step * 0.34) * Z, a * Z, (x + step * 0.34) * Z, max(b, a + 1.5) * Z], fill=col)
+    near.sort(key=lambda z: -z[0])
+    out = []                                             # نفس الرقم: اسم واحد
+    for v, n, c in near:
+        if out and abs(out[-1][0] - v) < 1e-6:
+            if n not in out[-1][1]:
+                out[-1] = (v, f"{out[-1][1]} + {n}", out[-1][2])
+        else:
+            out.append((v, n, c))
+    ys = [Y(v) for v, _, _ in out]
+    for _ in range(200):
+        for i in range(len(ys) - 1):
+            g = 46 - (ys[i + 1] - ys[i])
+            if g > 0:
+                ys[i], ys[i + 1] = ys[i] - g / 2, ys[i + 1] + g / 2
+        ys = [min(max(v, y + 30), y + h - 58) for v in ys]
+    for yy, (v, n, c) in zip(ys, out):
+        dash(x0, Y(v), x1, Y(v), c, 2.5, 12, 6)
+        d.line([x1 * Z, Y(v) * Z, (x1 + 22) * Z, yy * Z], fill=c, width=2)
+        txt(R - 16, yy - 11, n, 17, c, fit=245)
+        txt(R - 16, yy + 11, f"{v:,.2f}", 20, c)
+    txt(R - 16, y + h - 20, name, 16, DIM, False)
+
+
+def _gap_photo(text, kind, sym):
+    """(الصورة، النص المختصر) للتنبيه، أو (None، None) ← ينرسل النص مثل قبل."""
+    hint = _CARD_HINT.pop(sym, None) if sym else None
+    if not GAP_CARDS or kind not in GAP_CARD_KINDS:
+        return None, None
+    try:
+        p = gc_parse(text, kind, sym)
+        png = None
+        if hint:
+            try:
+                png = hint()
+            except Exception as e:
+                log(f"بطاقة {sym}: {type(e).__name__}: {e}")
+        if not png:
+            bars, name = None, ""
+            try:
+                bars, name = gc_bars(p, kind)
+            except Exception as e:
+                log(f"بطاقة {p['sym']}: الشموع: {type(e).__name__}: {e}")
+            png, p = gap_card(text, kind, sym, bars, name)
+        icon = {"put": "🔴", "call": "🟢"}.get(p["side"], "📌")
+        cap = f"{icon} {p['title']}" + (f" — {p['frame']}" if p["frame"] else "")
+        if p["sym"] and not p["list"]:
+            cap = f"${p['sym']}\n" + cap
+        elif p["list"]:
+            syms = list(dict.fromkeys(re.findall(r"\$([A-Z][A-Z.\-]*)", text)))[:30]
+            cap += "\n" + " ".join("$" + s for s in syms) if syms else ""
+        return png, cap[:900] + "\n\n" + DISCLAIMER
+    except Exception as e:
+        log(f"بطاقة {sym or kind}: {type(e).__name__}: {e}")
+        return None, None
+
+
+SWOB_CARD_WAIT_MIN = 30          # "الأفضل بعد": كم دقيقة بعد افتتاح السوق
+SWOB_CARD_BARS = 72              # أقصى عدد شموع 15 دقيقة ببطاقة التحيز
+IFVG_CARD_BARS = 26              # كم شمعة ببطاقة الإنفيرجن
+
+
+def _wall_role(k, spot):
+    """الجدار فوق السعر = مقاومة، تحته = دعم، وعنده (±0.15%) = عند السعر."""
+    if abs(k / spot - 1) * 100 < 0.15:
+        return "عند السعر"
+    return "مقاومة" if k > spot else "دعم"
+
+
+def card_walls_rows(cv, y, walls, price):
+    """خانات جدار البوت والكول وصافي القاما (موجبة/سالبة) بالبطاقة. walls = ناتج bias_walls. يرجع y اللي بعدها."""
+    if not walls:
+        return y
+    (txt, box), RED, GRN, FG, DIM, L, R = cv, "#ff5566", "#1fd19b", "#eef3fb", "#9fb0c9", 48, 1032
+    for x, k, nm, c, bgc in ((R - 484, walls[0], "جدار البوت", RED, "#2a1420"), (L, walls[1], "جدار الكول", GRN, "#10302c")):
+        box(x, y, 484, 84, c, bgc, 2)
+        txt(x + 464, y + 42, nm, 24, c)
+        txt(x + 20, y + 30, "-" if k is None else f"{k:,.10g}", 31, a="l")
+        if k is not None:
+            txt(x + 20, y + 64, f"{(k / price - 1) * 100:+.1f}%  |  {_wall_role(k, price)}", 17, DIM, False, a="l")
+    y += 100
+    if len(walls) > 2:                                   # صافي القاما: موجبة أو سالبة
+        pos = walls[2] >= 0
+        c = GRN if pos else RED
+        box(L, y, 984, 70, c, "#10302c" if pos else "#2a1420", 2)
+        txt(R - 20, y + 35, "القاما موجبة" if pos else "القاما سالبة", 26, c)
+        txt(560, y + 35, "حركة أهدى والسعر ينشد للجدران" if pos else "الحركة أقوى وأسرع", 21, DIM, False, a="m")
+        txt(L + 20, y + 35, _fmt_usd(walls[2]), 27, a="l")
+        y += 86
+    return y
+
+
+def bias_entry_window(at, deadline):
+    """(من، إلى، بعد نص ساعة من الافتتاح) للجلسة الرسمية الجاية أو الحالية بتوقيتك، أو None لو التحيز انتهى معها."""
+    at = pd.Timestamp(at).tz_convert(NY)
+    day = at.normalize()
+    if at.hour >= 16:
+        day += pd.Timedelta(days=1)
+    while day.day_of_week >= 5:
+        day += pd.Timedelta(days=1)
+    a, b = day.replace(hour=9, minute=30), day.replace(hour=16)
+    if a >= pd.Timestamp(deadline):
+        return None
+    return tuple(x.tz_convert(LOCAL_TZ) for x in (max(a, at), b, a + pd.Timedelta(minutes=SWOB_CARD_WAIT_MIN)))
+
+
+def bias_entry_cases(at, deadline, zone, stop):
+    """احتمالات الدخول حسب وقت التنبيه: [(العنوان، الشرح، True = دخول / False = إلغاء)]. فاضية لو التحيز انتهى.
+    وقت السوق والتحيز لليوم الثاني ← اليوم لو وصل السعر لمنطقة الدخول، وإلا الجلسة الجاية | بعد الإغلاق ← الجلسة الجاية بعد نص ساعة."""
+    days_ar = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+    ampm = lambda x: f"{x.hour % 12 or 12}:{x:%M} {'ص' if x.hour < 12 else 'م'}"
+    out, at = [], pd.Timestamp(at).tz_convert(NY)
+    live = (9, 30) <= (at.hour, at.minute) < (16, 0) and at.day_of_week < 5
+    win = bias_entry_window(at, deadline)
+    if live and win:
+        out.append((f"اليوم قبل الإغلاق ({ampm(win[1])})", f"لو وصل السعر {zone}"
+                    + (f"، والأفضل بعد {ampm(win[2])}" if win[2] > win[0] else "")))
+        win = bias_entry_window(at.normalize() + pd.Timedelta(hours=16), deadline)      # الجلسة اللي بعدها لو التحيز مكمل
+    if win:
+        a, b, c = win
+        day = pd.Timestamp(a).tz_convert(NY)
+        out.append((f"{days_ar[day.day_of_week]} {day:%m-%d}", f"{'لو ما وصل اليوم: ' if live else ''}بعد {ampm(c)}، لو وصل السعر {zone}"))
+    if out:                                              # آخر جلسة للتحيز: لو ما وصل السعر فيها تلغى الفرصة
+        last = pd.Timestamp(deadline).tz_convert(NY)
+        nm, multi = days_ar[last.day_of_week], len(out) > 1
+        out = [(a, b, True) for a, b in out]
+        t0 = bias_entry_window(last.normalize(), deadline)[2]
+        out.append((f"التحيز صالح لين إغلاق {nm} فقط" if multi else f"التحيز صالح لجلسة {nm} فقط",
+                    f"لو ما وصل السعر لمنطقة الدخول بعد {ampm(t0)} لين الإغلاق، تلغى الفرصة", False))
+        out.append((f"لو لمس الوقف {stop} قبل الدخول", "ما ندخل الصفقة", False))
+    return out
+
+
+def _bias_target_kind(name):
+    """'قاع شمعة 6 ساعات (12-23 22:00)' ← 'قاع 6 ساعات 12-23' | 'دعم يومي (قاع 12-23)' ← 'دعم يومي 12-23'."""
+    m = re.search(r"\d\d-\d\d", name)
+    return name.split("(")[0].replace("شمعة ", "").strip() + (f" {m.group(0)}" if m else "")
+
+
+def bias_card(t, put, lvl, r, targets, opt, setup_day, bars, sector="", tag="", conflict=False, walls=None):
+    """بطاقة التحيز (PNG): الشارت والمستويات، منطقة الدخول، الأهداف، الوقف، وقت الدخول، والعقد المقترح."""
+    Z, W = CARD_Z, 1080
+    RED, GRN, GOLD, BLUE, VIO = "#ff5566", "#1fd19b", "#ffbe4d", "#5aa9ff", "#b58cff"
+    FG, DIM, CARD, EDGE = "#eef3fb", "#9fb0c9", "#131c2e", "#27344d"
+    main = RED if put else GRN
+    days_ar = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+    entry, stop = float(r["rt_close"]), float(r["ext"])
+    risk = abs(stop - entry)
+    tz = lambda x: pd.Timestamp(x).tz_convert(LOCAL_TZ)
+    ampm = lambda x: f"{x.hour % 12 or 12}:{x:%M} {'ص' if x.hour < 12 else 'م'}"
+    H = 2290
+    im, d, txt, box, dash = card_canvas(H, (62, 22, 45) if put else (14, 62, 56))
+    L, R = 48, W - 48
+    txt(R, 62, SWOB_OPT_PHOTO_BRAND, 24, GOLD)
+    txt(L, 62, f"إعداد {_swob_day(setup_day):%Y-%m-%d}", 21, DIM, a="l")
+    if tag:
+        txt(W / 2, 62, tag, 22, GOLD, a="m")
+    txt(R, 135, t, 72)
+    txt(R, 200, re.sub("[^\u0600-\u06ffA-Za-z ]", "", sector).strip(), 24, DIM, False)
+    box(L, 110, 330, 86, main, main)
+    txt(L + 205, 153, "التحيز هابط" if put else "التحيز صاعد", 34, "#12060a", a="m")
+    ax, ay = L + 48, 153
+    s = 1 if put else -1
+    d.polygon([((ax - 15) * Z, (ay - 12 * s) * Z), ((ax + 15) * Z, (ay - 12 * s) * Z), (ax * Z, (ay + 14 * s) * Z)], fill="#12060a")
+
+    # ---- الشارت
+    cx0, cy0, ch, px1 = L, 235, 620, L + 640
+    box(cx0, cy0, R - L, ch)
+    names = [f"الهدف {i}" for i in range(1, len(targets) + 1)]
+    if targets and "6 ساعات" not in targets[-1][0]:
+        names[-1] = "الهدف الأخير" if len(targets) > 1 else "الهدف"
+    tp = [float(p) for _, p in targets]
+    zlo, zhi = float(r["ob_lo"]), float(r["ob_hi"])
+    vals = [stop, lvl, zlo, zhi, entry, *tp]
+    if len(bars):
+        vals += [float(bars["High"].max()), float(bars["Low"].min())]
+    lo, hi = min(vals), max(vals)
+    Y = lambda p: cy0 + 40 + (hi - p) / max(hi - lo, 1e-9) * (ch - 105)
+    ent_y = sorted((Y(zlo), Y(zhi)))
+    end = tp[-1] if tp else entry
+    for y0, y1, c in ((Y(stop), Y(entry), RED), (Y(entry), Y(end), GRN)):
+        d.rectangle([(cx0 + 2) * Z, min(y0, y1) * Z, px1 * Z, max(y0, y1) * Z], fill=c + "14")
+    d.rectangle([(cx0 + 2) * Z, ent_y[0] * Z, px1 * Z, max(ent_y[1], ent_y[0] + 3) * Z], fill=GOLD + "48")
+    d.line([(cx0 + 2) * Z, Y(stop) * Z, px1 * Z, Y(stop) * Z], fill=RED, width=int(3 * Z))
+    dash(cx0 + 2, Y(lvl), px1, Y(lvl), BLUE)
+    for p in tp:
+        d.line([(cx0 + 2) * Z, Y(p) * Z, px1 * Z, Y(p) * Z], fill=GRN, width=int(3 * Z))
+    n, span = len(bars), 530
+    step = min(span / max(n, 1), 26)
+    for i, (o, h, l, c) in enumerate(bars[OHLC].astype(float).itertuples(index=False)):
+        x, col = cx0 + 20 + step * (i + 0.5), GRN if c >= o else RED
+        d.line([x * Z, Y(h) * Z, x * Z, Y(l) * Z], fill=col, width=2)
+        a, b = Y(max(o, c)), Y(min(o, c))
+        d.rectangle([(x - step * 0.36) * Z, a * Z, (x + step * 0.36) * Z, max(b, a + 1.5) * Z], fill=col)
+    if tp:                                               # المسار المتوقع: يمر على الأهداف واحد واحد
+        x0, x1, k = cx0 + 20 + step * n + 12, px1 - 24, len(tp)
+        pts, marks, prev = [(x0, Y(entry))], [], Y(entry)
+        for i, p in enumerate(tp):
+            a, b, yp = x0 + (x1 - x0) * i / k, x0 + (x1 - x0) * (i + 1) / k, Y(p)
+            if i or k == 1:                              # ارتداد بسيط قبل الهدف
+                pts += [(a + (b - a) * 0.4, prev + (yp - prev) * (0.5 if k == 1 else 0.25)),
+                        (a + (b - a) * 0.6, prev + (yp - prev) * (0.33 if k == 1 else -0.12))]
+            pts.append((b, yp))
+            marks.append((b, yp))
+            prev = yp
+        for a, b in zip(pts, pts[1:]):
+            dash(*a, *b, main, 4, 10, 6)
+        for i, (x, yp) in enumerate(marks, 1):           # رقم الهدف على خطه
+            d.ellipse([(x - 15) * Z, (yp - 15) * Z, (x + 15) * Z, (yp + 15) * Z], fill=GRN, outline="#0a101d", width=3)
+            txt(x, yp, str(i), 19, "#06140f", a="m")
+    labs = [(Y(stop), "الوقف", f"{stop:.2f}", RED), (Y(lvl), "المقاومة" if put else "الدعم", f"{lvl:.2f}", BLUE),
+            (sum(ent_y) / 2, "الدخول", f"{zlo:.2f} - {zhi:.2f}", GOLD), (Y(entry), "سعر التنبيه", f"{entry:.2f}", FG)]
+    labs += [(Y(p), nm, f"{p:.2f}", GRN) for nm, p in zip(names, tp)]
+    for k, nm, c in zip(walls or (), ("جدار البوت", "جدار الكول"), (RED, GRN)):
+        if k is not None and lo <= k <= hi:              # الجدار داخل الشارت
+            d.rectangle([(cx0 + 2) * Z, (Y(k) - 8) * Z, px1 * Z, (Y(k) + 8) * Z], fill=c + "2c")
+            dash(cx0 + 2, Y(k), px1, Y(k), c, 4, 16, 6)
+            labs.append((Y(k), nm, f"{k:,.10g}", c))
+    labs.sort(key=lambda z: z[0])
+    ys = [z[0] for z in labs]
+    for _ in range(200):                                 # ما تركب الكتابة على بعض
+        for i in range(len(ys) - 1):
+            g = 34 - (ys[i + 1] - ys[i])
+            if g > 0:
+                ys[i] -= g / 2
+                ys[i + 1] += g / 2
+        ys = [min(max(v, cy0 + 24), cy0 + ch - 52) for v in ys]
+    for y, (y_real, nm, v, c) in zip(ys, labs):
+        d.line([px1 * Z, y_real * Z, (px1 + 18) * Z, y * Z], fill=c, width=2)
+        txt(px1 + 24, y, v, 20, c, a="l")
+        txt(R - 18, y, nm, 19, c)
+    fr = ""
+    if n > 1:
+        m = int((bars.index[1:] - bars.index[:-1]).min().total_seconds() // 60)
+        fr = "شموع ساعة" if m == 60 else f"شموع {m} دقيقة"
+        fr += " وهمية" if tag else ""
+    txt(R - 18, cy0 + ch - 20, " · ".join(z for z in (fr, "الخط المتقطع مسار متوقع" if tp else "") if z), 16, DIM, False)
+
+    def cell(x, y, w, title, val, sub, c, h=132):
+        box(x, y, w, h)
+        d.rounded_rectangle([(x + 20) * Z, y * Z, (x + w - 20) * Z, (y + 5) * Z], 2 * Z, fill=c)
+        txt(x + w - 20, y + 30, title, 20, DIM, False)
+        txt(x + w - 20, y + 69, val, 31, c, fit=w - 36)
+        txt(x + w - 20, y + 108, sub, 17, DIM, False, fit=w - 36)
+
+    y, g = 871, 16
+    hit = "أوردر بلوك + فيبو 50%" if r.get("hit_ob") and r.get("hit_fib") else "أوردر بلوك" if r.get("hit_ob") else "اختبر فيبو 50%"
+    cell(L + 484 + g, y, 484, "منطقة الدخول", f"{zlo:.2f} - {zhi:.2f}", hit, GOLD)
+    cell(L, y, 484, "الوقف", f"{stop:.2f}", f"{(stop / entry - 1) * 100:+.2f}%  |  {risk:.2f}$", RED)
+    y += 148
+    if tp:
+        w = (984 - g * (len(tp) - 1)) / len(tp)
+        for i, (nm, p) in enumerate(zip(names, tp)):     # الهدف 1 على اليمين
+            x = R - w - i * (w + g)
+            cell(x, y, w, nm, f"{p:.2f}", f"{(p / entry - 1) * 100:+.2f}%" + (f"  |  {abs(p - entry) / risk:.1f}R" if risk else ""), GRN, 162)
+            txt(x + w - 20, y + 138, _bias_target_kind(targets[i][0]), 17, "#7fe8c6", False, fit=w - 36)
+        y += 30
+    else:
+        box(L, y, 984, 132)
+        txt(W / 2, y + 66, "ما فيه أهداف بالشروط", 25, DIM, a="m")
+    y += 148
+    y = card_walls_rows((txt, box), y, walls, entry)
+    cases = bias_entry_cases(r["rt_end"], r["deadline"], f"{zlo:.2f} - {zhi:.2f}", f"{stop:.2f}")
+    h = 62 + 74 * max(len(cases), 1)
+    box(L, y, 984, h, GOLD, "#1d1b1f", 2)
+    txt(R - 22, y + 34, "متى ندخل؟", 27, GOLD)
+    txt(L + 22, y + 34, "تجنب دخول البري · بتوقيت الرياض", 18, DIM, False, a="l")
+    for i, (a, b, go) in enumerate(cases or [("انتهى مع إغلاق السوق", "", False)]):
+        yy, c = y + 62 + 74 * i, GOLD if go else RED
+        d.ellipse([(R - 54) * Z, (yy + 16) * Z, (R - 22) * Z, (yy + 48) * Z], fill=c)
+        txt(R - 38, yy + 32, "×" if c == RED else str(i + 1), 20, "#12060a", a="m")
+        txt(R - 70, yy + 18, a, 22, c if c == RED else FG, fit=880)
+        txt(R - 70, yy + 48, b, 20, DIM, False, fit=880)
+    y += h + 16
+    box(L, y, 984, 60)
+    txt(R - 22, y + 30, f"سعر التنبيه: {entry:.2f}$", 21, bold=False)
+    txt(L + 22, y + 30, f"وقت التنبيه: {tz(r['rt_end']):%m-%d} الساعة {tz(r['rt_end']):%H:%M}", 21, bold=False, a="l")
+    y += 76
+    box(L, y, 984, 128, VIO)
+    txt(R - 22, y + 34, "العقد المقترح", 27, VIO)
+    if opt:
+        exp, k, delta, bid, ask, _sym, iv = opt[0][:7]
+        bid, ask = float(bid or 0), float(ask or 0)
+        mid = (bid + ask) / 2 if bid else ask
+        txt(L + 22, y + 34, f"{t} {k:g} {'PUT' if put else 'CALL'}", 31, a="l")
+        cols = [("الانتهاء", f"{exp:%Y-%m-%d}"), ("السعر", f"${mid:.2f}"), ("العقد كامل", f"${mid * 100:,.0f}"),
+                ("بيد / أسك", f"{bid:.2f} / {ask:.2f}"), ("الدلتا", f"{delta:.2f}" if delta is not None else "-"),
+                ("IV", f"{iv * 100:.0f}%" if iv else "-")]
+        for x, (nm, v) in zip((R - 22, 820, 700, 540, 300, 150), cols):
+            txt(x, y + 75, nm, 16, DIM, False)
+            txt(x, y + 103, v, 21)
+    else:
+        txt(R - 22, y + 88, "ما فيه عقد مطابق للشروط", 22, DIM, False)
+    y += 144
+    dl = tz(r["deadline"])
+    box(L, y, 984, 60)
+    txt(R - 22, y + 30, "نهاية التحيز: إغلاق السوق", 21, bold=False)
+    txt(L + 22, y + 30, f"{dl:%Y-%m-%d} الساعة {dl:%H:%M} بتوقيت الرياض", 21, bold=False, a="l")
+    y += 76
+    box(L, y, 984, 66, RED, "#2a1420", 2)
+    txt(W / 2, y + 33, ("التحيز صاعد وهابط · في هذه الحالة نتجنب الدخول للصفقة" if conflict else
+                                f"لو جا تحيز {'صاعد' if put else 'هابط'} قبل افتتاح السوق نتجنب الدخول للصفقة"), 24, "#ff8a96", a="m")
+    y += 82
+    box(L, y, 984, 64, GOLD, "#1d1b1f")
+    txt(W / 2, y + 32, CARD_DISCLAIMER, 24, GOLD, a="m", fit=950)
+    im = im.crop((0, 0, im.width, min(im.height, int((y + 64 + 40) * Z))))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def bias_card_bars(c1h, c15, r):
+    """شموع البطاقة: من قبل بداية السلسلة بساعتين لين شمعة الاختبار (15 دقيقة، أو ساعة لو كثيرة)."""
+    a = min(pd.Timestamp(r["cisd_t"]), pd.Timestamp(r["sweep_start"])) - pd.Timedelta(hours=2)
+    cut = lambda c: c[(c.index >= a) & (c.index <= r["rt_start"])]
+    b = cut(c15)
+    return b if len(b) <= SWOB_CARD_BARS else cut(c1h[c1h["end"] <= r["rt_end"]]).tail(SWOB_CARD_BARS)
+
+
+def ifvg_card(t, res, frame, bars, sector="", walls=None, tag=""):
+    """بطاقة الإنفيرجن جاب (PNG): الشموع الأربع والمنطقة على الشارت، وش صار، وشرح إنه منطقة اختبار مو اتجاه."""
+    RED, GRN, GOLD, BLUE, FG, DIM = "#ff5566", "#1fd19b", "#ffbe4d", "#5aa9ff", "#eef3fb", "#9fb0c9"
+    bull = res["side"] == "bull"
+    main, kind = (GRN, "نموذج صاعد") if bull else (RED, "نموذج هابط")
+    lo, hi, px = (float(res[k]) for k in ("gap_bottom", "gap_top", "price"))
+    end = pd.Timestamp(res["end"]).tz_convert(LOCAL_TZ)
+    bars = bars[bars.index <= res["candle_time"]].tail(IFVG_CARD_BARS)[OHLC].astype(float)
+    im, d, txt, box, dash = card_canvas(2390, (14, 62, 56) if bull else (62, 22, 45))
+    Z, L, R = CARD_Z, 48, 1032
+    txt(R, 62, SWOB_OPT_PHOTO_BRAND, 24, GOLD)
+    txt(540, 62, tag or frame, 23, GOLD if tag else FG, a="m")
+    txt(L, 62, f"{end:%Y-%m-%d}", 21, DIM, a="l")
+    txt(R, 135, t, 66)
+    txt(R, 198, re.sub("[^\u0600-\u06ffA-Za-z ]", "", sector).strip(), 24, DIM, False)
+    box(L, 96, 400, 96, main, main)
+    txt(L + 200, 128, "إنفيرجن جاب", 30, "#12060a", a="m")
+    txt(L + 200, 168, kind, 25, "#12060a", a="m")
+
+    # ---- الشارت: المنطقة والشموع الأربع مرقمة
+    y, h, x0, x1 = 232, 560, L + 22, L + 740
+    box(L, y, 984, h)
+    vals = [float(bars["High"].max()), float(bars["Low"].min()), lo, hi]
+    top, bot = max(vals), min(vals)
+    pad = (top - bot) * 0.06 or 1
+    Y = lambda p: y + 62 + (top + pad - p) / (top - bot + 2 * pad) * (h - 130)
+    n = len(bars)
+    step = (x1 - x0 - 110) / n                           # فراغ يمين لمنطقة الاختبار
+    X = lambda i: x0 + step * (i + 0.5)
+    gx = X(max(n - 4, 0))
+    d.rectangle([(gx - step * 0.5) * Z, Y(hi) * Z, x1 * Z, max(Y(lo), Y(hi) + 3) * Z], fill=GOLD + "44")
+    for i, (o, hh, ll, c) in enumerate(bars.itertuples(index=False)):
+        col, w = GRN if c >= o else RED, step * 0.34
+        d.line([X(i) * Z, Y(hh) * Z, X(i) * Z, Y(ll) * Z], fill=col, width=int(2 * Z))
+        a, b = Y(max(o, c)), Y(min(o, c))
+        d.rectangle([(X(i) - w) * Z, a * Z, (X(i) + w) * Z, max(b, a + 1.5) * Z], fill=col)
+        k = i - (n - 4) + 1
+        if k >= 1:                                       # رقم الشمعة فوقها
+            d.ellipse([(X(i) - 12) * Z, (Y(hh) - 32) * Z, (X(i) + 12) * Z, (Y(hh) - 8) * Z], fill=main if k == 4 else "#27344d", outline=FG, width=2)
+            txt(X(i), Y(hh) - 20, str(k), 15, "#12060a" if k == 4 else FG, a="m")
+    # الصندوق فوق الشموع عشان يبان كامل، واسمه برا الفجوة
+    d.rectangle([(gx - step * 0.5) * Z, Y(hi) * Z, x1 * Z, max(Y(lo), Y(hi) + 3) * Z], outline=GOLD, width=int(4 * Z))
+    ty = Y(hi) - 26 if not bull else Y(lo) + 26
+    lw_ = x1 - X(n - 1) - step * 0.6                     # يمين شمعة 4 عشان ما يغطي الشموع
+    box(x1 - lw_, ty - 17, lw_, 34, GOLD, GOLD, rad=8)
+    txt(x1 - lw_ / 2, ty, "إنفيرجن جاب", 18, "#12060a", a="m", fit=lw_ - 10)
+    # رجوع محتمل للمنطقة (اختبار)
+    sx, mid = X(n - 1) + step * 0.7, Y((lo + hi) / 2)
+    far = Y(px) + (-26 if bull else 26)
+    for a, b in (((sx, Y(px)), (sx + 32, far)), ((sx + 32, far), (x1 - 16, mid))):
+        dash(*a, *b, FG, 3, 8, 6)
+    d.ellipse([(x1 - 24) * Z, (mid - 8) * Z, (x1 - 8) * Z, (mid + 8) * Z], fill=FG)
+    labs = sorted([(Y(hi), "أعلى المنطقة", f"{hi:.2f}", GOLD), (Y(lo), "أسفل المنطقة", f"{lo:.2f}", GOLD), (Y(px), "الإغلاق", f"{px:.2f}", main)])
+    ys = [z[0] for z in labs]
+    for _ in range(100):
+        for i in range(2):
+            g = 62 - (ys[i + 1] - ys[i])
+            if g > 0:
+                ys[i], ys[i + 1] = ys[i] - g / 2, ys[i + 1] + g / 2
+        ys = [min(max(v, y + 40), y + h - 74) for v in ys]
+    for yy, (real, nm, v, c) in zip(ys, labs):
+        d.line([x1 * Z, real * Z, (x1 + 22) * Z, yy * Z], fill=c, width=2)
+        txt(R - 18, yy - 13, nm, 19, c)
+        txt(R - 18, yy + 14, v, 24, c)
+    txt(R - 18, y + h - 22, (f"شموع {frame.replace('فريم ', '')}" + (" وهمية" if tag else "")) + " · الخط المتقطع اختبار محتمل", 16, DIM, False)
+
+    # ---- الأرقام
+    y += h + 16
+    w = (984 - 32) / 3
+    for i, (a, b, c) in enumerate((("منطقة الاختبار", f"{lo:.2f} - {hi:.2f}", GOLD), ("حجم الجاب", f"{hi - lo:.2f}$", BLUE), ("وقت الإغلاق", f"{end:%H:%M}", main))):
+        x = R - w - i * (w + 16)
+        box(x, y, w, 100)
+        txt(x + w - 20, y + 30, a, 19, DIM, False)
+        txt(x + w - 20, y + 68, b, 28, c, fit=w - 36)
+    y += 116
+    y = card_walls_rows((txt, box), y, walls, px)
+
+    # ---- مثال توضيحي (رسمة ثابتة، مو سعر السهم): الفجوة ← الانعكاس ← الاختبار ← الإغلاق
+    box(L, y, 984, 400)
+    txt(R - 22, y + 34, "مثال توضيحي", 27, GOLD)
+    txt(L + 22, y + 34, "رسمة للشرح، مو سعر السهم", 18, DIM, False, a="l")
+    q = lambda p: y + 76 + ((100 - p) if bull else p) / 100 * 236
+    ex = [(84, 90, 64, 72), (70, 74, 18, 24), (24, 36, 12, 30), (30, 82, 26, 78), (78, 83, 67, 71), (71, 78, 50, 75), (75, 97, 72, 92)]
+    ox = [L + 90 + 122 * i for i in range(7)]
+    bx0, bx1 = ox[0] - 44, ox[6] + 74
+    d.rectangle([bx0 * Z, min(q(64), q(36)) * Z, bx1 * Z, max(q(64), q(36)) * Z], fill=GOLD + "44")
+    for i, (o, hh, ll, c) in enumerate(ex):
+        col = GRN if (c >= o) == bull else RED
+        d.line([ox[i] * Z, q(hh) * Z, ox[i] * Z, q(ll) * Z], fill=col, width=int(3 * Z))
+        d.rectangle([(ox[i] - 21) * Z, min(q(o), q(c)) * Z, (ox[i] + 21) * Z, max(q(o), q(c)) * Z], fill=col)
+    d.rectangle([bx0 * Z, min(q(64), q(36)) * Z, bx1 * Z, max(q(64), q(36)) * Z], outline=GOLD, width=int(4 * Z))
+    txt(ox[4], q(50), "إنفيرجن جاب", 22, GOLD, a="m", fit=170)
+    d.ellipse([(ox[5] - 9) * Z, (q(50) - 9) * Z, (ox[5] + 9) * Z, (q(50) + 9) * Z], fill=FG)
+    u, tip = (1 if bull else -1), q(96)                  # سهم الاتجاه المحتمل
+    dash(ox[6] + 50, q(74), ox[6] + 50, tip + 14 * u, main, 5, 10, 6)
+    d.polygon([((ox[6] + 36) * Z, (tip + 16 * u) * Z), ((ox[6] + 64) * Z, (tip + 16 * u) * Z), ((ox[6] + 50) * Z, (tip - 6 * u) * Z)], fill=main)
+    for i in range(4):
+        txt(ox[i], y + 336, str(i + 1), 20, FG, a="m")
+    txt(ox[1], y + 366, "تتكون الفجوة", 18, DIM, False, a="m", fit=330)
+    txt(ox[3], y + 366, "تنعكس", 18, main, a="m", fit=130)
+    txt(ox[5], y + 336, "اختبار", 20, FG, a="m")
+    txt(ox[5] + 40, y + 366, f"إغلاق {'فوقها' if bull else 'تحتها'} = الاحتمال يزيد", 18, main, a="m", fit=300)
+    y += 416
+    # ---- وش صار
+    box(L, y, 984, 214)
+    txt(R - 22, y + 34, "وش صار؟", 27, GOLD)
+    for i, a in enumerate((f"السعر {'نزل' if bull else 'طلع'} بقوة وترك فجوة بين الشمعة 1 والشمعة 3",
+                           f"الشمعة 4 قفلت {'فوق' if bull else 'تحت'} الفجوة، فانعكس دورها وصار عندنا {kind}",
+                           f"المنطقة {lo:.2f} - {hi:.2f} صارت منطقة اختبار، ممكن يرجع لها السعر")):
+        yy = y + 82 + 48 * i
+        d.ellipse([(R - 48) * Z, (yy - 14) * Z, (R - 20) * Z, (yy + 14) * Z], fill=GOLD)
+        txt(R - 34, yy, str(i + 1), 17, "#12060a", a="m")
+        txt(R - 64, yy, a, 21, bold=False, fit=880)
+    y += 230
+    # ---- بعد الاختبار: الإغلاق هو اللي يحدد
+    box(L, y, 984, 218)
+    txt(R - 22, y + 34, "لو رجع السعر واختبر المنطقة؟", 27, GOLD)
+    txt(L + 22, y + 34, f"ننتظر إغلاق شمعة بنفس الفريم: {re.sub(r" *[(].*", "", frame.replace("فريم ", ""))}", 18, DIM, False, a="l")
+    over, under = f"أغلق فوق {hi:.2f}", f"أغلق تحت {lo:.2f}"
+    for i, (a, b, c) in enumerate(((over if bull else under, f"غالبا تزيد احتمالات {'الصعود' if bull else 'الهبوط'}", GRN),
+                                   (under if bull else over, f"الاختبار فشل، وال{kind.replace(' ', ' ال')} انلغى", RED),
+                                   ("أغلق داخل المنطقة", "ما فيه تأكيد، ننتظر", GOLD))):
+        yy = y + 84 + 50 * i
+        d.ellipse([(R - 42) * Z, (yy - 9) * Z, (R - 24) * Z, (yy + 9) * Z], fill=c)
+        txt(R - 60, yy, a, 22, c, fit=380)
+        txt(R - 440, yy, b, 21, FG, False, fit=500)
+    y += 234
+    # ---- الشرح
+    box(L, y, 984, 176, GOLD, "#2b2415", 2)
+    txt(R - 22, y + 34, "وش يعني الإنفيرجن جاب؟", 27, GOLD)
+    txt(R - 22, y + 80, "نموذج سلوك على الشارت، عادة يحدث من صانع السوق، وهو منطقة اختبار", 22, fit=940)
+    txt(R - 22, y + 116, "النموذج الصاعد مو بالضرورة يعني إن السهم صاعد", 22, FG, False, fit=940)
+    txt(R - 22, y + 148, "والنموذج الهابط مو بالضرورة يعني إن السهم هابط", 22, FG, False, fit=940)
+    y += 192
+    box(L, y, 984, 60, GOLD, "#1d1b1f")
+    txt(540, y + 30, CARD_DISCLAIMER, 24, GOLD, a="m", fit=950)
+    im = im.crop((0, 0, im.width, min(im.height, int((y + 60 + 36) * Z))))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def ifvg_sample(side="bull"):
+    """شموع وهمية فيها إنفيرجن بآخر 4 شموع: (الرمز، النموذج، الفريم، الشموع، القطاع)."""
+    px = [184.6, 185.3, 184.9, 185.8, 186.4, 186.0, 186.9, 187.4, 186.8, 187.6, 188.1, 187.5, 188.0, 187.2, 186.9, 187.3, 186.6, 186.2, 186.5, 185.9]
+    rows = [(a, max(a, b) + 0.35, min(a, b) - 0.35, b) for a, b in zip(px, px[1:])]
+    rows += [(185.9, 186.2, 185.2, 185.4), (185.4, 185.5, 181.9, 182.2), (182.2, 183.1, 181.6, 182.8), (182.8, 186.4, 182.6, 186.1)]
+    c = pd.DataFrame(rows, columns=OHLC, index=pd.date_range(end=pd.Timestamp("2026-12-31 11:00", tz=NY), periods=len(rows), freq="60min"))
+    if side == "bear":
+        c = c.rsub(372)[["Open", "Low", "High", "Close"]].set_axis(OHLC, axis=1)
+    c["end"] = c.index + pd.Timedelta(hours=1)
+    res = check_ifvg(c)
+    assert res and res["side"] == side, res
+    return "NVDA", res, "فريم ساعة", c, "تقنية"
+
+
+def bias_card_sample():
+    """بيانات نموذج تحيز هابط (مستويات تنبيه MSFT يوم 30 ديسمبر، والشموع والهدفين 1 و2 وهمية)."""
+    T = lambda x: pd.Timestamp(x, tz=NY)
+    path = [463.4, 462.3, 463.5, 465.0, 465.3, 463.2, 461.3, 459.2, 458.4, 460.0, 461.9, 461.76]
+    px = [path[i // 4] + (path[min(i // 4 + 1, 11)] - path[i // 4]) * (i % 4) / 4 for i in range(45)]
+    idx = pd.date_range(end=T("2026-12-30 15:45"), periods=44, freq="15min")
+    bars = pd.DataFrame({"Open": px[:-1], "Close": px[1:]}, index=idx)
+    bars["High"], bars["Low"] = bars.max(axis=1) + 0.3, bars.min(axis=1) - 0.3
+    bars.iloc[14, 2], bars.iloc[32, 3], bars.iloc[-1, 2] = 467.22, 457.77, 463.97
+    r = dict(rt_close=461.76, ext=467.22, ob_lo=462.45, ob_hi=463.65, hit_ob=True, hit_fib=True,
+             rt_end=T("2026-12-30 16:00"), deadline=T("2026-12-31 16:00"))
+    x = (datetime(2026, 12, 31).date(), 457.5, -0.27, 1.10, 1.22, "TEST", 0.28, None, 2678, "TEST")
+    return ("MSFT", True, 465.76, r, [("قاع شمعة 6 ساعات (12-29 17:00)", 458.9), ("قاع شمعة 6 ساعات (12-28 23:00)", 456.8),
+             ("دعم يومي (قاع 12-23)", 454.6)], (x, 1876), r["rt_end"], bars, "تقنية")
 
 
 def main():
