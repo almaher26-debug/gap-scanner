@@ -582,6 +582,7 @@ OPTLIQ_POLL_SEC = 60             # أقل فاصل بين كل فحص والثا
 OPTLIQ_WORKERS = 12              # كم طلب مع بعض
 OPTLIQ_REQ_PER_SEC = 80          # ≈ 4800 طلب بالدقيقة (حد الباقة 10,000) عشان يبقى مجال للأقسام الثانية
 OPTLIQ_LIST_OVER = 6             # لو طلع أكثر من كذا تنبيه بفحص واحد، تنرسل كقائمة (حد تيليجرام للرسائل)
+OPTLIQ_CARD = True               # (2 يناير 2027) True = التنبيه بطاقة صورة وتحتها سطرين | False = نص بس مثل قبل
 OPTLIQ_SHARIA = os.environ.get("OPTLIQ_SHARIA", "1") != "0"                  # 1 = المتوافقة شرعياً بس | 0 = كل الأسهم
 # تصنيف أبيان بتاريخ 31 ديسمبر 2026 (يتغير مع القوائم المالية، راجعه كل ربع سنة)
 OPTLIQ_HALAL = set("AAPL NVDA AVGO TSLA LLY MU AMD V MA XOM JNJ CSCO SNDK".split())
@@ -6494,17 +6495,280 @@ def _optliq_line(h):
             f" | {_flow_sentiment(is_call, side)}")
 
 
+# ---- أدوات رسم البطاقات (نفس اللي في short_bot)
+CARD_BRAND = "SAVO BOT"          # الاسم فوق البطاقة
+_AR_FORMS = {}
+
+
+def _ar_shape(s):
+    """يوصل الحروف العربية ويرتبها للرسم من اليمين (Pillow العادي ما يسويها)، والأرقام والإنجليزي تبقى بترتيبها."""
+    import unicodedata
+    if not _AR_FORMS:
+        for cp in range(0xFE80, 0xFEFD):
+            kind, *base = unicodedata.decomposition(chr(cp)).split()
+            _AR_FORMS.setdefault("".join(chr(int(b, 16)) for b in base), {})[kind.strip("<>")] = chr(cp)
+    s = re.sub("[\u064b-\u0652]", "", s)
+    u, i = [], 0
+    while i < len(s):                                    # لا = حرف واحد
+        n = 2 if s[i:i + 2] in _AR_FORMS else 1
+        u.append(s[i:i + n])
+        i += n
+    out = []
+    for i, c in enumerate(u):
+        f = _AR_FORMS.get(c)
+        if not f:
+            out.append(c)
+            continue
+        prev = i > 0 and "initial" in _AR_FORMS.get(u[i - 1], {})      # اللي قبله يوصل باللي بعده
+        nxt = "initial" in f and i + 1 < len(u) and "final" in _AR_FORMS.get(u[i + 1], {})
+        k = ("medial" if nxt else "final") if prev else ("initial" if nxt else "isolated")
+        out.append(f.get(k) or f["isolated"])
+    flip = {"(": ")", ")": "("}
+    parts = re.findall(r"[A-Za-z0-9$+\-][A-Za-z0-9.,:%$/+&\u00a0\-]*|.", "".join(out))
+    return "".join(flip.get(p, p) for p in reversed(parts))
+
+
+CARD_Z = 1.5                     # دقة صور البطاقات
+
+
+def card_canvas(H, glow):
+    """لوحة بطاقة عرضها 1080: (الصورة، الرسم، txt، box، dash) — الكتابة عربي وإنجليزي بخط DejaVu."""
+    import matplotlib
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    Z, W = CARD_Z, 1080
+    yy, xx = np.mgrid[0:int(H * Z), 0:int(W * Z)].astype("float32") / Z
+    bg = np.empty(yy.shape + (3,), "float32")
+    bg[:] = (10, 16, 29)
+    for cx, cy, rad, c in ((920, 0, 800, glow), (0, H, 800, (14, 50, 58))):
+        k = np.clip(1 - np.hypot(xx - cx, yy - cy) / rad, 0, 1)[..., None]
+        bg = bg * (1 - k) + np.array(c, "float32") * k
+    im = Image.fromarray(bg.astype("uint8"))
+    d = ImageDraw.Draw(im, "RGBA")
+    base, fonts = os.path.join(matplotlib.get_data_path(), "fonts", "ttf"), {}
+
+    def font(size, bold):
+        if (size, bold) not in fonts:
+            fonts[size, bold] = ImageFont.truetype(os.path.join(base, "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"),
+                                                   int(size * Z), layout_engine=ImageFont.Layout.BASIC)
+        return fonts[size, bold]
+
+    def txt(x, y, s, size=22, color="#eef3fb", bold=True, a="r", fit=None):
+        s = _ar_shape(s) if re.search("[\u0600-\u06ff]", s) else s
+        while fit and size > 12 and font(size, bold).getlength(s) > fit * Z:
+            size -= 1
+        d.text((x * Z, y * Z), s, font=font(size, bold), fill=color, anchor=a + "m")
+
+    def box(x, y, w, h, edge="#27344d", fill="#131c2e", lw=1, rad=20):
+        d.rounded_rectangle([x * Z, y * Z, (x + w) * Z, (y + h) * Z], rad * Z, fill=fill, outline=edge, width=int(lw * Z + 0.5))
+
+    def dash(x0, y0, x1, y1, color, w=3, on=12, off=8):
+        n = math.hypot(x1 - x0, y1 - y0)
+        p = 0
+        while p < n:
+            q = min(p + on, n)
+            d.line([(x0 + (x1 - x0) * p / n) * Z, (y0 + (y1 - y0) * p / n) * Z,
+                    (x0 + (x1 - x0) * q / n) * Z, (y0 + (y1 - y0) * q / n) * Z], fill=color, width=int(w * Z))
+            p += on + off
+
+    return im, d, txt, box, dash
+
+
+def _optliq_caption(h, spot=None):
+    """النص المختصر تحت بطاقة السيولة (التفاصيل بالصورة)."""
+    c, win, bid, ask, _ = h
+    root, exp, is_call, k = _flow_parse(c)
+    prem = _optliq_prem(win)
+    side = _flow_side(prem / sum(x[2] for x in win) / 100, bid, ask)[0]
+    return (f"💵 سيولة على سترايك — ${root}\n{'كول' if is_call else 'بوت'} {k:g} | {exp:%m-%d} | {_fmt_usd(prem)} "
+            f"خلال {OPTLIQ_WINDOW_MIN} دقايق | {_flow_sentiment(is_call, side)}")
+
+
+def optliq_card(h, spot=None, sector="", tag=""):
+    """بطاقة سيولة العقد (PNG): نفس بيانات _optliq_message مرتبة بالصورة + السيولة دقيقة بدقيقة."""
+    RED, GRN, GOLD, BLUE, VIO = "#ff5566", "#1fd19b", "#ffbe4d", "#5aa9ff", "#b58cff"
+    FG, DIM, GREY = "#eef3fb", "#9fb0c9", "#8b9ab3"
+    c, win, bid, ask, vol = h
+    root, exp, is_call, k = _flow_parse(c)
+    prem, size = _optliq_prem(win), sum(x[2] for x in win)
+    avg = prem / size / 100
+    side, side_txt = _flow_side(avg, bid, ask)
+    buy, sell = side in ("A", "AA"), side in ("B", "BB")
+    mood = _flow_sentiment(is_call, side).split(" ")[1]
+    main = {"صاعدة": GRN, "هابطة": RED}.get(mood, GREY)
+    t = win[-1][0]
+    loc, dte = t.tz_convert(LOCAL_TZ), (exp - t.tz_convert(NY).date()).days
+    cc = GRN if is_call else RED
+    im, d, txt, box, dash = card_canvas(1290, {GRN: (14, 62, 56), RED: (62, 22, 45)}.get(main, (34, 44, 66)))
+    Z, L, R = CARD_Z, 48, 1032
+
+    txt(R, 62, CARD_BRAND, 24, GOLD)
+    txt(540, 62, tag or "سيولة على سترايك", 23, GOLD if tag else FG, a="m")
+    txt(L, 62, f"{loc:%Y-%m-%d}", 21, DIM, a="l")
+    txt(R, 128, root, 60)
+    txt(R, 186, re.sub("[^\u0600-\u06ffA-Za-z ]", "", sector).strip(), 24, DIM, False)
+    if spot:
+        txt(540, 128, f"{spot:.2f}", 44, BLUE, a="m")
+        txt(540, 186, "سعر السهم", 22, DIM, False, a="m")
+    box(L, 92, 330, 110, main, main)
+    txt(L + 165, 128, mood, 36, "#12060a", a="m")
+    act = ("شراء " if buy else "بيع ") + ("كول" if is_call else "بوت") if buy or sell else "الجهة مو واضحة"
+    txt(L + 165, 174, act, 22, "#12060a", a="m")
+
+    y = 226
+    box(L, y, 984, 170, main, lw=2)
+    txt(R - 24, y + 36, "العقد", 21, DIM, False)
+    txt(R - 24, y + 88, f"{'CALL' if is_call else 'PUT'} {k:g}", 46, cc)
+    txt(R - 24, y + 138, f"ينتهي {exp:%Y-%m-%d} · " + ("اليوم" if dte <= 0 else f"باقي {dte} يوم"), 21, FG, False)
+    txt(L + 24, y + 36, f"السيولة خلال {OPTLIQ_WINDOW_MIN} دقايق", 21, DIM, False, a="l")
+    txt(L + 24, y + 88, _fmt_usd(prem), 52, GOLD, a="l")
+    txt(L + 24, y + 138, f"{size:,} عقد × {avg:.2f}$", 21, FG, False, a="l")
+
+    def cell(x, y, w, title, val, sub, c_):
+        box(x, y, w, 128)
+        d.rounded_rectangle([(x + 20) * Z, y * Z, (x + w - 20) * Z, (y + 5) * Z], 2 * Z, fill=c_)
+        txt(x + w - 20, y + 30, title, 20, DIM, False)
+        txt(x + w - 20, y + 68, val, 30, c_, fit=w - 36)
+        txt(x + w - 20, y + 105, sub, 18, DIM, False, fit=w - 36)
+
+    y, w = 412, (984 - 32) / 3
+    diff = ((spot - k) if is_call else (k - spot)) if spot else None
+    cell(R - w, y, w, "مكان السترايك", "-" if diff is None else "داخل المال" if diff > 0 else "خارج المال",
+         "" if diff is None else f"بـ {abs(diff):.2f}$  |  {abs(diff) / spot * 100:.1f}%", BLUE)
+    cell(R - 2 * w - 16, y, w, "عدد الصفقات", f"{len(win):,}", f"أكبرها {max(x[2] for x in win):,} عقد", VIO)
+    cell(L, y, w, "حجم العقد اليوم", f"{int(vol):,}" if vol else "-",
+         f"هالسيولة {min(size / vol * 100, 100):.0f}% منه" if vol else "ما فيه بيانات", GOLD)
+
+    # ---- السيولة دقيقة بدقيقة
+    y = 556
+    box(L, y, 984, 196)
+    txt(R - 22, y + 30, "السيولة دقيقة بدقيقة", 24, GOLD)
+    mins = [t.floor("min") - pd.Timedelta(minutes=i) for i in range(OPTLIQ_WINDOW_MIN, -1, -1)]
+    val = {m: 0.0 for m in mins}
+    for ts, px, n in win:
+        val[max(ts.floor("min"), mins[0])] += px * n * 100
+    if not val[mins[0]]:
+        mins = mins[1:]
+    step, top = 940 / len(mins), max(val[m] for m in mins)
+    for i, m in enumerate(mins):
+        x, v = L + 22 + step * i, val[m]
+        hh = max(v / top * 72, 3)
+        d.rounded_rectangle([(x + 10) * Z, (y + 156 - hh) * Z, (x + step - 10) * Z, (y + 156) * Z], 4 * Z,
+                            fill=main if v else "#27344d")
+        if v:
+            txt(x + step / 2, y + 156 - hh - 14, _fmt_usd(v), 17, FG, a="m")
+        txt(x + step / 2, y + 177, f"{m.tz_convert(LOCAL_TZ):%H:%M}", 16, DIM, False, a="m")
+
+    # ---- مكان السعر بين البيد والأسك
+    y = 768
+    box(L, y, 984, 158)
+    txt(R - 22, y + 32, "وين تنفذت؟", 24, GOLD)
+    txt(L + 22, y + 32, side_txt, 23, GRN if buy else RED if sell else DIM, a="l")
+    if bid and ask and ask >= bid:
+        x0, x1, yy = L + 130, R - 130, y + 92
+        d.rounded_rectangle([x0 * Z, (yy - 7) * Z, x1 * Z, (yy + 7) * Z], 7 * Z, fill="#27344d")
+        pos = 0.5 if ask == bid else min(max((avg - bid) / (ask - bid), 0), 1)
+        xp, mid = x0 + (x1 - x0) * pos, (x0 + x1) / 2
+        pc = GRN if buy else RED if sell else GREY
+        d.rounded_rectangle([min(mid, xp) * Z, (yy - 7) * Z, max(mid, xp) * Z, (yy + 7) * Z], 7 * Z, fill=pc)
+        d.ellipse([(xp - 14) * Z, (yy - 14) * Z, (xp + 14) * Z, (yy + 14) * Z], fill=pc, outline=FG, width=3)
+        txt(x0 - 22, yy, f"{bid:.2f}", 24, FG, a="r")
+        txt(x1 + 22, yy, f"{ask:.2f}", 24, FG, a="l")
+        txt(x0, yy + 38, "البيد (بيع مستعجل)", 18, DIM, False, a="l")
+        txt(x1, yy + 38, "الأسك (شراء مستعجل)", 18, DIM, False, a="r")
+    else:
+        txt(540, y + 92, "ما فيه سعر بيد وأسك لهالعقد", 21, DIM, False, a="m")
+
+    y = 942
+    if OPTLIQ_SHARIA:
+        ok = root in OPTLIQ_HALAL
+        box(L, y, 984, 58, GRN, "#10302c")
+        txt(540, y + 29, "متوافق شرعيا · " + ("تصنيف أبيان" if ok else "فحص مبدئي، تأكد منه في أبيان"), 22, "#7fe8c6", a="m")
+        y += 74
+    box(L, y, 984, 60)
+    ampm = lambda x: f"{x.hour % 12 or 12}:{x:%M} {'ص' if x.hour < 12 else 'م'}"
+    txt(R - 22, y + 30, "آخر صفقة", 20, DIM, False)
+    txt(L + 22, y + 30, f"{ampm(loc)} الرياض · {ampm(t.tz_convert(NY))} نيويورك", 20, bold=False, a="l")
+    y += 76
+    txt(540, y + 14, "القراءة تقدير من آخر بيد وأسك، وممكن تكون قفل مركز أو تحوط", 19, DIM, False, a="m")
+    y += 42
+    box(L, y, 984, 60, GOLD, "#1d1b1f")
+    txt(540, y + 30, "محتوى تعليمي · وليس توصية بيع أو شراء", 23, GOLD, a="m")
+    im = im.crop((0, 0, im.width, int((y + 60 + 36) * Z)))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def optliq_list_card(hits, total=None, tag=""):
+    """قائمة السيولة (PNG) لما يطلع أكثر من OPTLIQ_LIST_OVER عقد بفحص واحد."""
+    RED, GRN, GOLD, FG, DIM, GREY = "#ff5566", "#1fd19b", "#ffbe4d", "#eef3fb", "#9fb0c9", "#8b9ab3"
+    rh = 54
+    im, d, txt, box, dash = card_canvas(400 + rh * len(hits), (34, 44, 66))
+    Z, L, R = CARD_Z, 48, 1032
+    txt(R, 62, CARD_BRAND, 24, GOLD)
+    txt(540, 62, tag or "سيولة على سترايك", 23, GOLD if tag else FG, a="m")
+    txt(L, 62, f"{max(h[1][-1][0] for h in hits).tz_convert(LOCAL_TZ):%m-%d %H:%M}", 21, DIM, a="l")
+    txt(R, 122, f"{total or len(hits)} عقد دخلت عليها سيولة", 34)
+    txt(R, 166, f"{_fmt_usd(OPTLIQ_MIN_PREMIUM)} وفوق خلال {OPTLIQ_WINDOW_MIN} دقايق", 21, DIM, False)
+    y = 200
+    box(L, y, 984, 50 + rh * len(hits))
+    cols = ((R - 24, "r"), (R - 190, "r"), (R - 430, "r"), (L + 330, "r"), (L + 24, "l"))
+    for (x, a), s in zip(cols, ("السهم", "العقد", "الانتهاء", "السيولة", "القراءة")):
+        txt(x, y + 25, s, 18, DIM, False, a=a)
+    for i, (c, win, bid, ask, _) in enumerate(hits):
+        root, exp, is_call, k = _flow_parse(c)
+        prem, yy = _optliq_prem(win), y + 50 + rh * i
+        mood = _flow_sentiment(is_call, _flow_side(prem / sum(x[2] for x in win) / 100, bid, ask)[0]).split(" ")[1]
+        if i % 2 == 0:
+            d.rectangle([(L + 3) * Z, yy * Z, (R - 3) * Z, (yy + rh) * Z], fill="#ffffff0c")
+        yy += rh / 2
+        txt(cols[0][0], yy, root, 25)
+        txt(cols[1][0], yy, f"{'CALL' if is_call else 'PUT'} {k:g}", 23, GRN if is_call else RED)
+        txt(cols[2][0], yy, f"{exp:%m-%d}", 21, FG, False)
+        txt(cols[3][0], yy, _fmt_usd(prem), 24, GOLD)
+        txt(cols[4][0], yy, mood, 21, {"صاعدة": GRN, "هابطة": RED}.get(mood, GREY), a="l")
+    y += 50 + rh * len(hits) + 14
+    txt(540, y + 14, "القراءة تقدير من آخر بيد وأسك", 18, DIM, False, a="m")
+    y += 40
+    box(L, y, 984, 60, GOLD, "#1d1b1f")
+    txt(540, y + 30, "محتوى تعليمي · وليس توصية بيع أو شراء", 23, GOLD, a="m")
+    im = im.crop((0, 0, im.width, int((y + 60 + 36) * Z)))
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _optliq_png(draw, *a, **k):
+    """يرسم البطاقة، أو None لو OPTLIQ_CARD مطفي أو صار خطأ (ينرسل النص الكامل بدالها)."""
+    if not OPTLIQ_CARD:
+        return None
+    try:
+        return draw(*a, **k)
+    except Exception as e:
+        log(f"بطاقة سيولة العقود: {type(e).__name__}: {e}")
+        return None
+
+
 def optliq_send(hits, prefix=""):
     if len(hits) <= OPTLIQ_LIST_OVER:
         for h in hits:
             root = _flow_parse(h[0])[0]
-            send_telegram(prefix + _optliq_message(h, _flow_spot(root)), sym=root)
+            spot = _flow_spot(root)
+            png = _optliq_png(optliq_card, h, spot, sector_of(root) if SHOW_SECTOR and OPTLIQ_CARD else "")
+            send_telegram(prefix + (_optliq_caption(h, spot) if png else _optliq_message(h, spot)), sym=root, photo=png)
             time.sleep(3)
         return
     for i in range(0, len(hits), 20):
-        send_telegram(f"{prefix}💵 سيولة على سترايك — {len(hits)} عقد ({_fmt_usd(OPTLIQ_MIN_PREMIUM)} وفوق "
-                      f"خلال {OPTLIQ_WINDOW_MIN} دقايق)\n\n" + "\n".join(_optliq_line(h) for h in hits[i:i + 20])
-                      + "\n\nالقراءة تقدير من آخر بيد/أسك")
+        part = hits[i:i + 20]
+        png = _optliq_png(optliq_list_card, part, len(hits))
+        head = (f"{prefix}💵 سيولة على سترايك — {len(hits)} عقد ({_fmt_usd(OPTLIQ_MIN_PREMIUM)} وفوق "
+                f"خلال {OPTLIQ_WINDOW_MIN} دقايق)")
+        if png:                                          # الرموز بالنص عشان تنضغط ويلقاها البحث
+            head += "\n" + " ".join(dict.fromkeys(f"${_flow_parse(h[0])[0]}" for h in part))
+        else:
+            head += "\n\n" + "\n".join(_optliq_line(h) for h in part) + "\n\nالقراءة تقدير من آخر بيد/أسك"
+        send_telegram(head, photo=png)
         time.sleep(3)
 
 
@@ -6631,6 +6895,16 @@ def optliq_self_test():
             _OPTLIQ_SH.pop(x, None)
     assert optliq_session(end) and not optliq_session(pd.Timestamp("2027-01-01 11:00", tz=NY))
     print(_optliq_message(hits[1], 196.5) + "\n\n" + _optliq_line(hits[0]))
+    T2 = lambda m, px, n: (end - pd.Timedelta(minutes=m), px, n)
+    one = (A, [T2(4.4, 4.9, 210), T2(3.6, 5.0, 330), T2(2.1, 5.0, 120), T2(1.5, 5.0, 640), T2(0.6, 5.0, 300)], 4.8, 5.0, 4200)
+    roots = "NVDA AAPL AVGO TSLA LLY MU AMD V MA XOM".split()
+    lst = [(f"{r}270115{'CP'[i % 2]}00{200 + 10 * i}000", [T2(1, 5.0, 2600 - 120 * i)], 4.8, 5.0 if i % 3 else 5.6, 9000)
+           for i, r in enumerate(roots)]
+    for name, png in (("one", optliq_card(one, 196.5, "تقنية", tag="نموذج تجريبي")), ("empty", optliq_card((B, one[1], None, None, None))),
+                      ("list", optliq_list_card(lst, tag="نموذج تجريبي"))):
+        assert png.startswith(b"\x89PNG")
+        with open(f"optliq_card_{name}.png", "wb") as f:
+            f.write(png)
     print("OPTLIQ TEST OK")
 
 
